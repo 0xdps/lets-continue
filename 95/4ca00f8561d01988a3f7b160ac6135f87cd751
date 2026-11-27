@@ -1,0 +1,21 @@
+LICENSE
+  s_e4871dc638a462::t_1e69b4e9e562d6 1,3,5-105
+README.md
+  s_e4871dc638a462::t_a44d526a5c4004 43-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "954ca00f8561d01988a3f7b160ac6135f87cd751",
+  "prompts": {},
+  "sessions": {
+    "s_e4871dc638a462": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ef60eaae-ba3b-41ac-b091-ef63faec5f02",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
