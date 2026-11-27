@@ -40,4 +40,7 @@ Found a problem? Please report it privately: see [SECURITY.md](SECURITY.md).
 
 ## License
 
-Published so you can read it, build it and verify it: see [LICENSE](LICENSE). All other rights are reserved for now; a license granting broader rights may follow.
+[Functional Source License 1.1, Apache 2.0 future license](LICENSE) (`FSL-1.1-ALv2`). In short:
+
+- You may read, build, run, modify and share it for any purpose, including at work, except offering a competing product or service.
+- Each version becomes available under the Apache License 2.0 two years after it is published.
