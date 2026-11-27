@@ -1,0 +1,259 @@
+{
+  "name": "letscontinue",
+  "displayName": "LetsContinue",
+  "description": "Continue your Cursor and VS Code AI chats on your other computers, end-to-end encrypted.",
+  "version": "0.1.0",
+  "private": true,
+  "publisher": "letscontinue",
+  "license": "UNLICENSED",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#161827",
+    "theme": "dark"
+  },
+  "homepage": "https://letscontinue.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/0xdps/lets-continue.git",
+    "directory": "extension"
+  },
+  "bugs": {
+    "url": "https://github.com/0xdps/lets-continue/issues"
+  },
+  "pricing": "Free",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "extensionKind": [
+    "ui"
+  ],
+  "categories": [
+    "AI",
+    "Chat",
+    "Other"
+  ],
+  "keywords": [
+    "cursor",
+    "copilot",
+    "chat",
+    "sync",
+    "history"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "letscontinue.menu",
+        "title": "Open Menu",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.continueChat",
+        "title": "Continue a Chat\u2026",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.pull",
+        "title": "Sync and Bring In Chats from Other Computers",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.syncNow",
+        "title": "Sync Now",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.machines",
+        "title": "Machines",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.projectRules",
+        "title": "Choose What Syncs\u2026",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.setup",
+        "title": "Set Up",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.link",
+        "title": "Link This Machine",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.unlink",
+        "title": "Unlink This Machine",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.showRecoveryKey",
+        "title": "Show Recovery Key",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.deleteChat",
+        "title": "Delete a Chat\u2026",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.exportAll",
+        "title": "Export All Chats\u2026",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.openAccount",
+        "title": "Open Account Page",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.addMachine",
+        "title": "Add Another Computer",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.openDocs",
+        "title": "Help",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.removeFromComputer",
+        "title": "Remove from This Computer",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.more",
+        "title": "More\u2026",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.statusClick",
+        "title": "Status",
+        "category": "LetsContinue"
+      }
+    ],
+    "icons": {
+      "letscontinue-logo": {
+        "description": "LetsContinue",
+        "default": {
+          "fontPath": "media/letscontinue-icons.ttf",
+          "fontCharacter": "\\E001"
+        }
+      }
+    },
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "letscontinue.more",
+          "when": "false"
+        },
+        {
+          "command": "letscontinue.link",
+          "when": "letscontinue.installed && !letscontinue.linked"
+        },
+        {
+          "command": "letscontinue.unlink",
+          "when": "letscontinue.linked"
+        },
+        {
+          "command": "letscontinue.showRecoveryKey",
+          "when": "letscontinue.linked"
+        },
+        {
+          "command": "letscontinue.syncNow",
+          "when": "letscontinue.linked"
+        },
+        {
+          "command": "letscontinue.machines",
+          "when": "letscontinue.linked"
+        },
+        {
+          "command": "letscontinue.addMachine",
+          "when": "letscontinue.linked"
+        },
+        {
+          "command": "letscontinue.openAccount",
+          "when": "letscontinue.linked"
+        },
+        {
+          "command": "letscontinue.continueChat",
+          "when": "letscontinue.installed"
+        },
+        {
+          "command": "letscontinue.deleteChat",
+          "when": "letscontinue.installed"
+        },
+        {
+          "command": "letscontinue.exportAll",
+          "when": "letscontinue.installed"
+        },
+        {
+          "command": "letscontinue.projectRules",
+          "when": "letscontinue.installed"
+        },
+        {
+          "command": "letscontinue.statusClick",
+          "when": "false"
+        },
+        {
+          "command": "letscontinue.pull",
+          "when": "letscontinue.linked"
+        },
+        {
+          "command": "letscontinue.removeFromComputer",
+          "when": "letscontinue.installed"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "LetsContinue",
+      "properties": {
+        "letscontinue.binaryPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the lc helper. Leave empty to use the one that comes with the extension.",
+          "scope": "machine"
+        },
+        "letscontinue.advanced.home": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Development only: LetsContinue data folder (`LC_HOME`). Leave empty for `~/.lc`.",
+          "scope": "machine"
+        },
+        "letscontinue.advanced.server": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Development only: sync server (`LC_SERVER`). Leave empty for the LetsContinue service.",
+          "scope": "machine"
+        },
+        "letscontinue.advanced.web": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Development only: web site that approves links (`LC_WEB`). Leave empty for letscontinue.app.",
+          "scope": "machine"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "tsc --noEmit && node --experimental-strip-types --no-warnings --test test/*.test.ts",
+    "package": "node scripts/package.mjs",
+    "vscode:prepublish": "tsc",
+    "icon-font": "node scripts/icon-font.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "@types/vscode": "^1.95.0",
+    "@vscode/vsce": "^4.1.1",
+    "ovsx": "^1.4.0",
+    "svg2ttf": "^6.1.0",
+    "svgicons2svgfont": "^16.0.0",
+    "typescript": "^5.9.3"
+  }
+}

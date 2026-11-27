@@ -1,0 +1,509 @@
+// Package syncer moves a machine's captured chats to and from the cloud. Everything it sends is
+// sealed with the account key first, and everything it receives is authenticated before use.
+package syncer
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"time"
+
+	"github.com/0xdps/lets-continue/agent/internal/artifact"
+	"github.com/0xdps/lets-continue/agent/internal/cloud"
+	"github.com/0xdps/lets-continue/agent/internal/crypt"
+	"github.com/0xdps/lets-continue/agent/internal/store"
+)
+
+const (
+	chunkSize        = 8 << 20
+	eventBatchLimit  = 500
+	maxBatchesPerRun = 40
+	cursorKey        = "events_cursor"
+)
+
+// Engine runs sync for one linked machine.
+type Engine struct {
+	Store        *store.Store
+	Client       *cloud.Client
+	Key          crypt.Key
+	DeviceID     string
+	ArtifactsDir string
+	// QuietFor is how long a chat must be unchanged before its artifact is uploaded, so a chat
+	// that is being written to is not uploaded over and over.
+	QuietFor time.Duration
+	// MaxArtifactBytes skips chats whose archive is larger. Zero means no limit.
+	MaxArtifactBytes int64
+	Log              io.Writer
+	Now              func() time.Time
+}
+
+// Report counts what one run did. Skipped items are listed so nothing is dropped silently.
+type Report struct {
+	EventsPushed      int
+	EventsPulled      int
+	ArtifactsPushed   int
+	ArtifactsWaiting  int // changed recently, will upload once quiet
+	ArtifactsTooLarge []string
+	RemoteChats       int
+	// ArtifactsPruned counts this machine's cloud copies removed because another machine's copy
+	// holds everything in them.
+	ArtifactsPruned int
+	// ArtifactsCovered counts chats not uploaded because the cloud already has that version.
+	ArtifactsCovered int
+	BadBatches       int
+	Errors           []error
+}
+
+func (r *Report) fail(err error) { r.Errors = append(r.Errors, err) }
+
+// Err returns the first error, or nil.
+func (r Report) Err() error {
+	if len(r.Errors) == 0 {
+		return nil
+	}
+	return errors.Join(r.Errors...)
+}
+
+func (e *Engine) now() time.Time {
+	if e.Now != nil {
+		return e.Now()
+	}
+	return time.Now()
+}
+
+func (e *Engine) logf(format string, args ...any) {
+	if e.Log != nil {
+		fmt.Fprintf(e.Log, "sync: "+format+"\n", args...)
+	}
+}
+
+// Run does a full sync: push, then pull. A failing step does not stop the others, except that a
+// revoked device stops everything.
+func (e *Engine) Run(ctx context.Context) Report {
+	var rep Report
+	steps := []func(context.Context, *Report) error{e.PushEvents, e.PushArtifacts, e.PullEvents, e.PullArtifacts, e.PruneCopies}
+	for _, step := range steps {
+		if err := step(ctx, &rep); err != nil {
+			rep.fail(err)
+			if errors.Is(err, cloud.ErrUnauthorized) || ctx.Err() != nil {
+				break
+			}
+		}
+	}
+	return rep
+}
+
+// ---- events ----
+
+type eventPayload struct {
+	V     int              `json:"v"`
+	Batch store.EventBatch `json:"batch"`
+}
+
+func eventAAD(chatKey, batchID string) []byte { return []byte("events|" + chatKey + "|" + batchID) }
+
+func gzipBytes(b []byte) ([]byte, error) {
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err := zw.Write(b); err != nil {
+		return nil, err
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func gunzipBytes(b []byte) ([]byte, error) {
+	zr, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	return io.ReadAll(io.LimitReader(zr, 256<<20))
+}
+
+// PushEvents uploads events that have not reached the server. An event is marked uploaded only
+// after the server confirmed its batch, so a failure at any point just retries later.
+func (e *Engine) PushEvents(ctx context.Context, rep *Report) error {
+	for run := 0; run < maxBatchesPerRun; run++ {
+		batches, err := e.Store.PendingEventBatches(ctx, eventBatchLimit)
+		if err != nil {
+			return err
+		}
+		if len(batches) == 0 {
+			return nil
+		}
+		for _, b := range batches {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := e.pushBatch(ctx, b); err != nil {
+				return fmt.Errorf("push events for %s: %w", b.Session.ID, err)
+			}
+			rep.EventsPushed += len(b.Events)
+		}
+	}
+	return nil
+}
+
+func (e *Engine) pushBatch(ctx context.Context, b store.EventBatch) error {
+	raw, err := json.Marshal(eventPayload{V: 1, Batch: b})
+	if err != nil {
+		return err
+	}
+	zipped, err := gzipBytes(raw)
+	if err != nil {
+		return err
+	}
+	chatKey := e.Key.ChatKey(b.Session.SourceIDE, b.Session.ID)
+	id := b.ID()
+	sealed, err := e.Key.Seal(zipped, eventAAD(chatKey, id))
+	if err != nil {
+		return err
+	}
+	if err := e.Client.PutEvents(ctx, id, chatKey, sealed); err != nil {
+		return err
+	}
+	ids := make([]string, len(b.Events))
+	for i, ev := range b.Events {
+		ids[i] = ev.EventID
+	}
+	return e.Store.MarkEventsUploaded(ctx, ids)
+}
+
+// PullEvents imports other machines' events. The cursor advances only past batches that were
+// imported or skipped as unreadable, never past one that failed to download.
+func (e *Engine) PullEvents(ctx context.Context, rep *Report) error {
+	cursorText, err := e.Store.State(ctx, cursorKey)
+	if err != nil {
+		return err
+	}
+	cursor, _ := strconv.ParseInt(cursorText, 10, 64)
+	for {
+		list, err := e.Client.ListEvents(ctx, cursor, 200)
+		if err != nil {
+			return err
+		}
+		if len(list) == 0 {
+			return nil
+		}
+		for _, item := range list {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if item.DeviceID != e.DeviceID {
+				n, err := e.pullBatch(ctx, item)
+				switch {
+				case err == nil:
+					rep.EventsPulled += n
+				case errors.Is(err, errUnreadable):
+					rep.BadBatches++
+					e.logf("skipping unreadable batch %s: %v", item.BatchID[:12], err)
+				default:
+					return fmt.Errorf("pull batch %s: %w", item.BatchID[:12], err)
+				}
+			}
+			cursor = item.ServerSeq
+			if err := e.Store.SetState(ctx, cursorKey, strconv.FormatInt(cursor, 10)); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+var errUnreadable = errors.New("unreadable")
+
+func (e *Engine) pullBatch(ctx context.Context, item cloud.EventBatch) (int, error) {
+	sealed, err := e.Client.GetEvents(ctx, item.BatchID)
+	if err != nil {
+		return 0, err
+	}
+	zipped, err := e.Key.Open(sealed, eventAAD(item.ChatKey, item.BatchID))
+	if err != nil {
+		return 0, fmt.Errorf("%w: %v", errUnreadable, err)
+	}
+	raw, err := gunzipBytes(zipped)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %v", errUnreadable, err)
+	}
+	var p eventPayload
+	if err := json.Unmarshal(raw, &p); err != nil || p.V != 1 || p.Batch.Session.ID == "" {
+		return 0, fmt.Errorf("%w: unrecognised batch", errUnreadable)
+	}
+	return e.Store.ImportRemote(ctx, p.Batch)
+}
+
+// ---- native chats ----
+
+// Meta is what the server cannot see: it is sealed together with a chat's upload.
+type Meta struct {
+	Editor        string `json:"editor"`
+	NativeID      string `json:"nativeId"`
+	FormatVersion string `json:"formatVersion"`
+	Title         string `json:"title"`
+	Workspace     string `json:"workspace"`
+	ProjectID     string `json:"projectId"`
+	ProjectName   string `json:"projectName"`
+	Checksum      string `json:"checksum"`
+	OriginDevice  string `json:"originDevice"`
+	OriginLabel   string `json:"originLabel"`
+	// Where this copy stands in its conversation across machines. Absent in uploads from before.
+	Conversation string    `json:"conversation,omitempty"`
+	Version      int       `json:"version,omitempty"`
+	Author       string    `json:"author,omitempty"`
+	History      []string  `json:"history,omitempty"`
+	ActivityAt   time.Time `json:"activityAt,omitzero"`
+}
+
+func metaAAD(chatKey, uploadID string) []byte { return []byte("meta|" + chatKey + "|" + uploadID) }
+func chunkAAD(chatKey, uploadID string, n int) []byte {
+	return []byte("art|" + chatKey + "|" + uploadID + "|" + strconv.Itoa(n))
+}
+
+// uploadID is derived from the content, so retrying the same upload reuses the same objects.
+func uploadID(chatKey, checksum string) string {
+	sum := sha256.Sum256([]byte(chatKey + "|" + checksum))
+	return hex.EncodeToString(sum[:16])
+}
+
+// PushArtifacts uploads chats whose content changed and has stayed unchanged for QuietFor.
+func (e *Engine) PushArtifacts(ctx context.Context, rep *Report) error {
+	pending, err := e.Store.PendingArtifacts(ctx)
+	if err != nil {
+		return err
+	}
+	remotes, err := e.Store.RemoteArtifacts(ctx)
+	if err != nil {
+		return err
+	}
+	var firstErr error
+	for _, row := range pending {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		// A chat just brought in from another machine is that machine's version: the cloud has it.
+		if v, err := e.Store.ChatVersionOf(ctx, row.Editor, row.NativeID); err == nil && !v.PendingApply && e.redundant(v, remotes) {
+			if err := e.Store.MarkArtifactUploaded(ctx, row.Editor, row.NativeID, row.Checksum); err != nil {
+				return err
+			}
+			rep.ArtifactsCovered++
+			continue
+		}
+		if e.now().Sub(row.SourceUpdatedAt) < e.QuietFor {
+			rep.ArtifactsWaiting++
+			continue
+		}
+		info, err := os.Stat(artifact.Path(e.ArtifactsDir, row.Checksum))
+		if err != nil {
+			return fmt.Errorf("artifact file for %s is missing: %w", row.NativeID, err)
+		}
+		if e.MaxArtifactBytes > 0 && info.Size() > e.MaxArtifactBytes {
+			rep.ArtifactsTooLarge = append(rep.ArtifactsTooLarge, row.Title)
+			continue
+		}
+		if err := e.pushArtifact(ctx, row, info.Size()); err != nil {
+			if errors.Is(err, cloud.ErrUnauthorized) {
+				return err
+			}
+			rep.fail(fmt.Errorf("upload chat %s: %w", shortID(row.NativeID), err))
+			if firstErr == nil {
+				firstErr = err
+			}
+			if !cloud.Retryable(err) {
+				continue
+			}
+			return nil // the network is the likely cause; stop and retry later
+		}
+		rep.ArtifactsPushed++
+	}
+	return nil
+}
+
+func shortID(id string) string {
+	if len(id) > 8 {
+		return id[:8]
+	}
+	return id
+}
+
+func (e *Engine) pushArtifact(ctx context.Context, row store.ArtifactRow, size int64) error {
+	chatKey := e.Key.ChatKey(row.Editor, row.NativeID)
+	upload := uploadID(chatKey, row.Checksum)
+	f, err := os.Open(artifact.Path(e.ArtifactsDir, row.Checksum))
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	buf := make([]byte, chunkSize)
+	chunks := 0
+	for {
+		n, err := io.ReadFull(f, buf)
+		if n > 0 {
+			sealed, serr := e.Key.Seal(buf[:n], chunkAAD(chatKey, upload, chunks))
+			if serr != nil {
+				return serr
+			}
+			if err := e.Client.PutChunk(ctx, chatKey, upload, chunks, sealed); err != nil {
+				return err
+			}
+			chunks++
+		}
+		if err == io.EOF || err == io.ErrUnexpectedEOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if chunks == 0 {
+		return errors.New("empty artifact")
+	}
+	ver, err := e.Store.ChatVersionOf(ctx, row.Editor, row.NativeID)
+	if err != nil {
+		return err
+	}
+	meta, err := json.Marshal(Meta{
+		Editor: row.Editor, NativeID: row.NativeID, FormatVersion: row.FormatVersion, Title: row.Title, Workspace: row.Workspace,
+		ProjectID: row.ProjectID, ProjectName: row.ProjectName, Checksum: row.Checksum, OriginDevice: e.DeviceID,
+		Conversation: ver.Conversation, Version: ver.Version, Author: ver.Author, History: ver.History, ActivityAt: row.SourceUpdatedAt.UTC(),
+	})
+	if err != nil {
+		return err
+	}
+	sealedMeta, err := e.Key.Seal(meta, metaAAD(chatKey, upload))
+	if err != nil {
+		return err
+	}
+	if err := e.Client.Commit(ctx, chatKey, cloud.Commit{UploadID: upload, Chunks: chunks, Size: size, Meta: base64.StdEncoding.EncodeToString(sealedMeta)}); err != nil {
+		return err
+	}
+	return e.Store.MarkArtifactUploaded(ctx, row.Editor, row.NativeID, row.Checksum)
+}
+
+// PullArtifacts refreshes the list of chats the server holds. Payloads are fetched only when asked for.
+func (e *Engine) PullArtifacts(ctx context.Context, rep *Report) error {
+	list, err := e.Client.ListArtifacts(ctx)
+	if err != nil {
+		return err
+	}
+	labels := map[string]string{}
+	if devices, _, err := e.Client.Devices(ctx); err == nil {
+		for _, d := range devices {
+			labels[d.ID] = d.Label
+		}
+	}
+	have := map[string]bool{}
+	for _, item := range list {
+		sealed, err := base64.StdEncoding.DecodeString(item.Meta)
+		if err != nil {
+			rep.BadBatches++
+			continue
+		}
+		plain, err := e.Key.Open(sealed, metaAAD(item.ChatKey, item.UploadID))
+		if err != nil {
+			rep.BadBatches++
+			e.logf("skipping chat %s: %v", item.ChatKey[:8], err)
+			continue
+		}
+		var m Meta
+		if json.Unmarshal(plain, &m) != nil || m.Editor == "" || m.NativeID == "" || m.Checksum == "" {
+			rep.BadBatches++
+			continue
+		}
+		// The chat key must be the one this metadata hashes to, or the server swapped entries.
+		if e.Key.ChatKey(m.Editor, m.NativeID) != item.ChatKey {
+			rep.BadBatches++
+			e.logf("skipping chat %s: its metadata does not match its key", item.ChatKey[:8])
+			continue
+		}
+		updated, _ := time.Parse(time.RFC3339Nano, item.UpdatedAt)
+		label := labels[item.DeviceID]
+		if label == "" {
+			label = item.DeviceID
+		}
+		if err := e.Store.PutRemoteArtifact(ctx, store.RemoteArtifact{
+			ChatKey: item.ChatKey, UploadID: item.UploadID, Chunks: item.Chunks, Size: item.Size, DeviceID: item.DeviceID, UpdatedAt: updated,
+			Editor: m.Editor, NativeID: m.NativeID, FormatVersion: m.FormatVersion, Title: m.Title, Workspace: m.Workspace,
+			ProjectID: m.ProjectID, ProjectName: m.ProjectName, Checksum: m.Checksum, OriginLabel: label,
+			Conversation: m.Conversation, Version: m.Version, Author: m.Author, History: m.History, ActivityAt: m.ActivityAt,
+		}); err != nil {
+			return err
+		}
+		have[item.ChatKey] = true
+		rep.RemoteChats++
+	}
+	known, err := e.Store.RemoteArtifacts(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range known {
+		if !have[r.ChatKey] {
+			if err := e.Store.DeleteRemoteArtifact(ctx, r.ChatKey); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// Download fetches a remote chat's payload into the artifacts directory and verifies it. It
+// returns the checksum to restore from. A payload already on disk and valid is reused.
+func (e *Engine) Download(ctx context.Context, r store.RemoteArtifact) (string, error) {
+	if artifact.Verify(e.ArtifactsDir, r.Checksum) == nil {
+		return r.Checksum, nil
+	}
+	if err := os.MkdirAll(e.ArtifactsDir, 0o700); err != nil {
+		return "", err
+	}
+	tmp, err := os.CreateTemp(e.ArtifactsDir, ".dl-*")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(tmp.Name())
+	for n := 0; n < r.Chunks; n++ {
+		sealed, err := e.Client.GetChunk(ctx, r.ChatKey, r.UploadID, n)
+		if err != nil {
+			tmp.Close()
+			return "", err
+		}
+		plain, err := e.Key.Open(sealed, chunkAAD(r.ChatKey, r.UploadID, n))
+		if err != nil {
+			tmp.Close()
+			return "", fmt.Errorf("chunk %d: %w", n, err)
+		}
+		if _, err := tmp.Write(plain); err != nil {
+			tmp.Close()
+			return "", err
+		}
+	}
+	if err := tmp.Close(); err != nil {
+		return "", err
+	}
+	if err := os.Chmod(tmp.Name(), 0o600); err != nil {
+		return "", err
+	}
+	final := artifact.Path(e.ArtifactsDir, r.Checksum)
+	if err := os.Rename(tmp.Name(), final); err != nil {
+		return "", err
+	}
+	if err := artifact.Verify(e.ArtifactsDir, r.Checksum); err != nil {
+		os.Remove(final)
+		return "", fmt.Errorf("downloaded chat failed its integrity check: %w", err)
+	}
+	return r.Checksum, nil
+}
+
+// DeleteChat removes a chat from the server: its artifact and event batches.
+func (e *Engine) DeleteChat(ctx context.Context, editor, nativeID string) error {
+	return e.Client.DeleteChat(ctx, e.Key.ChatKey(editor, nativeID))
+}

@@ -1,0 +1,9 @@
+.vscode/**
+node_modules/**
+src/**
+test/**
+scripts/**
+tsconfig.json
+**/*.map
+bin/lc
+media/status-icon.svg

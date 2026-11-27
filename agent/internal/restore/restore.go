@@ -1,0 +1,171 @@
+package restore
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/0xdps/lets-continue/agent/internal/artifact"
+	_ "modernc.org/sqlite"
+)
+
+var (
+	// ErrWrongEditor means the artifact came from a different editor than the target.
+	ErrWrongEditor = errors.New("the chat was captured in a different editor")
+	// ErrUnsupported means the artifact's format version has not been tested, so LC will not write it.
+	ErrUnsupported = errors.New("the chat's format version is not supported for restore")
+	// ErrUndoReplaced means the restore updated an existing chat, so removing it would remove the chat.
+	ErrUndoReplaced = errors.New("this restore updated an existing chat and cannot be undone by removing it")
+)
+
+// Options describe one restore.
+type Options struct {
+	ArtifactsDir string
+	RestoresDir  string
+	Checksum     string          // the artifact to restore
+	Target       artifact.Source // the editor to restore into and its "User" directory
+	Folder       string          // local folder the chat should appear under
+	// ReplaceID, when set, is an existing chat in the target editor whose content is replaced by
+	// this artifact, keeping its id: how a newer copy from another machine updates a chat in place.
+	// Without it the chat is added as a new chat and nothing is overwritten.
+	ReplaceID string
+	Now       func() time.Time
+}
+
+// Result describes a finished restore.
+type Result struct {
+	RestoreID    string
+	NewNativeID  string
+	Editor       string
+	Workspace    string
+	ManifestPath string
+	SourceTitle  string
+}
+
+// checkRunning is a variable so tests can fake the process check.
+var checkRunning = Running
+
+// Restore writes the chat into the target editor as a new chat. It refuses while the editor is
+// running, for an untested format version, and when the folder is unknown to the editor. Nothing
+// is written unless the artifact's checksum verifies.
+func Restore(ctx context.Context, o Options) (*Result, error) {
+	r, err := artifact.OpenReader(o.ArtifactsDir, o.Checksum)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	meta := r.Meta()
+	if meta.Editor != o.Target.Editor {
+		return nil, fmt.Errorf("%w: %s chat, %s target", ErrWrongEditor, meta.Editor, o.Target.Editor)
+	}
+	if !artifact.IsSupported(meta.FormatVersion) {
+		return nil, fmt.Errorf("%w: %s", ErrUnsupported, meta.FormatVersion)
+	}
+	running, err := checkRunning(o.Target.UserDir)
+	if err != nil {
+		return nil, err
+	}
+	if running {
+		return nil, fmt.Errorf("%w: quit %s completely, then run the restore again", ErrEditorRunning, o.Target.Product)
+	}
+	wsID, err := WorkspaceDir(o.Target.UserDir, o.Folder)
+	if err != nil {
+		return nil, err
+	}
+	newID := o.ReplaceID
+	if newID == "" {
+		if newID, err = newUUID(); err != nil {
+			return nil, err
+		}
+	}
+	now := time.Now()
+	if o.Now != nil {
+		now = o.Now()
+	}
+	var salt [2]byte
+	if _, err := rand.Read(salt[:]); err != nil {
+		return nil, err
+	}
+	m := &Manifest{
+		ID:             "r_" + now.UTC().Format("20060102T150405") + "_" + hex.EncodeToString(salt[:]),
+		CreatedAt:      now.UTC(),
+		Editor:         meta.Editor,
+		UserDir:        o.Target.UserDir,
+		SourceNativeID: meta.NativeID,
+		SourceChecksum: o.Checksum,
+		NewNativeID:    newID,
+		Workspace:      o.Folder,
+		Replaced:       o.ReplaceID != "",
+	}
+	path, err := saveManifest(o.RestoresDir, m)
+	if err != nil {
+		return nil, err
+	}
+	var title string
+	switch meta.Editor {
+	case artifact.EditorVSCode:
+		title, err = restoreVSCode(ctx, r, o, m, wsID, now)
+	case artifact.EditorCursor:
+		title, err = restoreCursor(ctx, r, o, m, wsID, now)
+	default:
+		err = fmt.Errorf("unknown editor %q", meta.Editor)
+	}
+	if err != nil {
+		os.Remove(path) // nothing was added, or it was rolled back
+		return nil, err
+	}
+	return &Result{RestoreID: m.ID, NewNativeID: newID, Editor: meta.Editor, Workspace: o.Folder, ManifestPath: path, SourceTitle: title}, nil
+}
+
+// Undo removes what a restore added. It leaves any other chat, and the shared content-addressed
+// blobs Cursor stores, untouched.
+func Undo(ctx context.Context, restoresDir, id string) error {
+	m, err := loadManifest(restoresDir, id)
+	if err != nil {
+		return err
+	}
+	if m.Replaced {
+		return ErrUndoReplaced
+	}
+	running, err := checkRunning(m.UserDir)
+	if err != nil {
+		return err
+	}
+	if running {
+		return fmt.Errorf("%w: quit the editor completely, then undo again", ErrEditorRunning)
+	}
+	switch m.Editor {
+	case artifact.EditorVSCode:
+		err = undoVSCode(ctx, m)
+	case artifact.EditorCursor:
+		err = undoCursor(ctx, m)
+	default:
+		err = fmt.Errorf("unknown editor %q", m.Editor)
+	}
+	if err != nil {
+		return err
+	}
+	return os.Remove(filepath.Join(restoresDir, id+".json"))
+}
+
+// openRW opens an editor database for writing, waiting briefly if it is busy.
+func openRW(path string) (*sql.DB, error) {
+	if _, err := os.Stat(path); err != nil {
+		return nil, err
+	}
+	q := url.Values{}
+	q.Add("_pragma", "busy_timeout(10000)")
+	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path)+"?"+q.Encode())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	return db, nil
+}
