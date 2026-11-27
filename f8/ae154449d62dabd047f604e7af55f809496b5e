@@ -1,0 +1,203 @@
+.gitignore
+  s_e4871dc638a462::t_09d4f83ecccce8 1-5
+LICENSE
+  s_e4871dc638a462::t_fa87f13f4e8724 1-8
+README.md
+  s_e4871dc638a462::t_7b85d346818e59 1-43
+SECURITY.md
+  s_e4871dc638a462::t_92fcc8ff27c824 1-12
+VERIFY.md
+  s_e4871dc638a462::t_35fb72e43e2ecc 1-54
+agent/cmd/lc/apicmd.go
+  s_e4871dc638a462::t_8e3e7afb5c10c9 1-886
+agent/cmd/lc/apicmd_test.go
+  s_e4871dc638a462::t_172d3d9496d962 1-247
+agent/cmd/lc/cloudcmd.go
+  s_e4871dc638a462::t_a6bf8bd1be4491 1-561
+agent/cmd/lc/continuecmd.go
+  s_e4871dc638a462::t_859a531e691446 1-537
+agent/cmd/lc/main.go
+  s_e4871dc638a462::t_051618530eb4cd 1-843
+agent/cmd/lc/pullcmd.go
+  s_e4871dc638a462::t_e31b123cd996b3 1-329
+agent/cmd/lc/pullcmd_test.go
+  s_e4871dc638a462::t_339f53745fddcd 1-111
+agent/cmd/lc/restore.go
+  s_e4871dc638a462::t_78b541b445012c 1-244
+agent/go.mod
+  s_e4871dc638a462::t_a42c12b044c202 1-20
+agent/go.sum
+  s_e4871dc638a462::t_5003e107490a2c 1-22
+agent/internal/artifact/artifact.go
+  s_e4871dc638a462::t_60fb0e37cfc988 1-292
+agent/internal/artifact/artifact_test.go
+  s_e4871dc638a462::t_e34cffd99b50e3 1-374
+agent/internal/artifact/cursor.go
+  s_e4871dc638a462::t_a4724d3238f108 1-308
+agent/internal/artifact/protobuf.go
+  s_e4871dc638a462::t_4359cc4027c7c6 1-92
+agent/internal/artifact/sources.go
+  s_e4871dc638a462::t_46a6a55f6f8a49 1-43
+agent/internal/artifact/vscode.go
+  s_e4871dc638a462::t_64cbb497adf36f 1-145
+agent/internal/capture/backfill.go
+  s_e4871dc638a462::t_b1a9f66bea4fe0 1-32
+agent/internal/capture/capture.go
+  s_e4871dc638a462::t_ee764c279f3fed 1-271
+agent/internal/capture/capture_test.go
+  s_e4871dc638a462::t_f8d3a3bdfef04b 1-211
+agent/internal/cloud/cloud.go
+  s_e4871dc638a462::t_578c107d71ac85 1-250
+agent/internal/config/cloud.go
+  s_e4871dc638a462::t_5ec58421547e82 1-113
+agent/internal/config/config.go
+  s_e4871dc638a462::t_fe9460169e1d9a 1-128
+agent/internal/config/config_test.go
+  s_e4871dc638a462::t_d9b2a5c741b255 1-131
+agent/internal/config/device.go
+  s_e4871dc638a462::t_b28a3daa2e7408 1-51
+agent/internal/crypt/crypt.go
+  s_e4871dc638a462::t_af579cc29bf440 1-145
+agent/internal/crypt/crypt_test.go
+  s_e4871dc638a462::t_041d1d22d6763f 1-113
+agent/internal/importer/importer.go
+  s_e4871dc638a462::t_2ffd945fc6ea04 1-165
+agent/internal/importer/importer_test.go
+  s_e4871dc638a462::t_fed70a6f851d4b 1-29
+agent/internal/ingest/ingest.go
+  s_e4871dc638a462::t_ebecd5d6a2c78e 1-222
+agent/internal/ingest/ingest_test.go
+  s_e4871dc638a462::t_4dfa45cccd212d 1-212
+agent/internal/install/install.go
+  s_e4871dc638a462::t_037fb17cc05c8c 1-327
+agent/internal/install/install_test.go
+  s_e4871dc638a462::t_5d6d6a930e01d9 1-52
+agent/internal/match/match.go
+  s_e4871dc638a462::t_45138c0d926de5 1-49
+agent/internal/match/match_test.go
+  s_e4871dc638a462::t_eb955472bac73f 1-22
+agent/internal/model/model.go
+  s_e4871dc638a462::t_a1c1134b3e58af 1-101
+agent/internal/normalize/normalize.go
+  s_e4871dc638a462::t_5702751d6456ed 1-394
+agent/internal/normalize/normalize_test.go
+  s_e4871dc638a462::t_22968e94c9a1e1 1-127
+agent/internal/normalize/transcript.go
+  s_e4871dc638a462::t_c123395080ae19 1-62
+agent/internal/project/project.go
+  s_e4871dc638a462::t_c0b199c085489a 1-173
+agent/internal/project/project_test.go
+  s_e4871dc638a462::t_b29adf9780a95f 1-124
+agent/internal/queue/queue.go
+  s_e4871dc638a462::t_339235f97ea84c 1-299
+agent/internal/queue/queue_test.go
+  s_e4871dc638a462::t_951825947bf877 1-174
+agent/internal/restore/cursor.go
+  s_e4871dc638a462::t_705ac562e2e1df 1-220
+agent/internal/restore/restore.go
+  s_e4871dc638a462::t_13ab96e88dbfd6 1-171
+agent/internal/restore/restore_test.go
+  s_e4871dc638a462::t_408d5c657392f2 1-647
+agent/internal/restore/running.go
+  s_e4871dc638a462::t_14facb66280f67 1-84
+agent/internal/restore/vscode.go
+  s_e4871dc638a462::t_0816962b45c46d 1-262
+agent/internal/restore/workspace.go
+  s_e4871dc638a462::t_0aee33b5e051d4 1-106
+agent/internal/scan/scan.go
+  s_e4871dc638a462::t_c61c3fa2774859 1-41
+agent/internal/scan/scan_test.go
+  s_e4871dc638a462::t_a4c3d2d49604c6 1-59
+agent/internal/spool/spool.go
+  s_e4871dc638a462::t_1c73541d4ccdd2 1-162
+agent/internal/spool/spool_test.go
+  s_e4871dc638a462::t_c00359242cc744 1-160
+agent/internal/store/artifacts.go
+  s_e4871dc638a462::t_fc0618cf0b1fcc 1-209
+agent/internal/store/projects.go
+  s_e4871dc638a462::t_584d9d8a04f6a7 1-83
+agent/internal/store/store.go
+  s_e4871dc638a462::t_9d9668aebd4839 1-745
+agent/internal/store/store_test.go
+  s_e4871dc638a462::t_c6da3fc21f0eda 1-313
+agent/internal/store/sync.go
+  s_e4871dc638a462::t_c32ddbc77f63ef 1-401
+agent/internal/store/versions.go
+  s_e4871dc638a462::t_3673a6c580ef37 1-183
+agent/internal/store/versions_test.go
+  s_e4871dc638a462::t_cc9663f698bd4e 1-59
+agent/internal/syncer/prune.go
+  s_e4871dc638a462::t_d03e2e4fe8171b 1-81
+agent/internal/syncer/syncer.go
+  s_e4871dc638a462::t_737cee19c71a8b 1-509
+agent/internal/syncer/syncer_test.go
+  s_e4871dc638a462::t_6b30a680fa0129 1-527
+agent/scripts/build-lc.sh
+  s_e4871dc638a462::t_dcdccbe2c15760 1-25
+extension/.vscodeignore
+  s_e4871dc638a462::t_e89fc3e27f599d 1-9
+extension/CHANGELOG.md
+  s_e4871dc638a462::t_ee4e66432001bb 1-11
+extension/README.md
+  s_e4871dc638a462::t_b397b97d56626b 1-47
+extension/media/status-icon.svg
+  s_e4871dc638a462::t_c027d101c9401a 1
+extension/package.json
+  s_e4871dc638a462::t_e78e7d88996845 1-259
+extension/scripts/icon-font.mjs
+  s_e4871dc638a462::t_b7b5177cd61d80 1-86
+extension/scripts/package.mjs
+  s_e4871dc638a462::t_c0e00562008f08 1-49
+extension/src/binary.ts
+  s_e4871dc638a462::t_e7acfc79c87ce6 1-32
+extension/src/chats.ts
+  s_e4871dc638a462::t_6467655a6f6e8b 1-52
+extension/src/contract.ts
+  s_e4871dc638a462::t_0cb119cd4a6cdc 1-132
+extension/src/editor.ts
+  s_e4871dc638a462::t_4d49306382cd5c 1-20
+extension/src/extension.ts
+  s_e4871dc638a462::t_677db0f573d49e 1-133
+extension/src/flows/continue.ts
+  s_e4871dc638a462::t_abbd232eda43b4 1-106
+extension/src/flows/manage.ts
+  s_e4871dc638a462::t_e5f980359496c3 1-193
+extension/src/flows/pull.ts
+  s_e4871dc638a462::t_70634439871ef6 1-83
+extension/src/flows/restart.ts
+  s_e4871dc638a462::t_da2b992dc43096 1-64
+extension/src/flows/setup.ts
+  s_e4871dc638a462::t_36b07a7a2df7e3 1-113
+extension/src/lc.ts
+  s_e4871dc638a462::t_034f26ffe68276 1-204
+extension/src/menu.ts
+  s_e4871dc638a462::t_e01cea360f8045 1-251
+extension/src/state.ts
+  s_e4871dc638a462::t_477ef8bc0e181d 1-66
+extension/src/statusBar.ts
+  s_e4871dc638a462::t_26d545b008da01 1-116
+extension/src/time.ts
+  s_e4871dc638a462::t_44960201616752 1-21
+extension/test/lc.test.ts
+  s_e4871dc638a462::t_bd27ad2b452cd6 1-102
+extension/tsconfig.json
+  s_e4871dc638a462::t_14c23543eb7bce 1-21
+verify.sh
+  s_e4871dc638a462::t_34e6c1d043df70 1-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f8ae154449d62dabd047f604e7af55f809496b5e",
+  "prompts": {},
+  "sessions": {
+    "s_e4871dc638a462": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ef60eaae-ba3b-41ac-b091-ef63faec5f02",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
