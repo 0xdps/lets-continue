@@ -1,0 +1,42 @@
+.github/CODEOWNERS
+  s_e4871dc638a462::t_665a92edfe0632 1
+.github/pull_request_template.md
+  s_e4871dc638a462::t_665a92edfe0632 1-14
+CODE_OF_CONDUCT.md
+  s_e4871dc638a462::t_665a92edfe0632 1-18
+.gitattributes
+  s_e4871dc638a462::t_665a92edfe0632 1-4
+CONTRIBUTING.md
+  s_e4871dc638a462::t_665a92edfe0632 1-57
+.editorconfig
+  s_e4871dc638a462::t_665a92edfe0632 1-13,15-18
+  s_e4871dc638a462::t_c0e86121272115 14
+.github/ISSUE_TEMPLATE/feature_request.yml
+  s_e4871dc638a462::t_665a92edfe0632 1-19
+.github/ISSUE_TEMPLATE/bug_report.yml
+  s_e4871dc638a462::t_665a92edfe0632 1-48
+.github/FUNDING.yml
+  s_e4871dc638a462::t_665a92edfe0632 1
+SUPPORT.md
+  s_e4871dc638a462::t_665a92edfe0632 1-7
+README.md
+  s_e4871dc638a462::t_c0e86121272115 113-114
+.github/ISSUE_TEMPLATE/config.yml
+  s_e4871dc638a462::t_665a92edfe0632 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "764cbb71db63443c5fbce5c0428236b351288e10",
+  "prompts": {},
+  "sessions": {
+    "s_e4871dc638a462": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ef60eaae-ba3b-41ac-b091-ef63faec5f02",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
