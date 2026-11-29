@@ -9,13 +9,14 @@ import { openMachines, openMenu, openMore, pickChat } from "./menu";
 import { continueChat, reportFinished } from "./flows/continue";
 import { link, setUp } from "./flows/setup";
 import { HelperUpdates, configureHelper, updateHelper } from "./flows/helper";
+import { initOnboarding, openSetupGuide, openSetupGuideOnce } from "./onboarding";
 import { pullUpdates } from "./flows/pull";
 import { deleteChat, exportAll, projectRules, recoveryKey, removeFromComputer, revokeMachine, syncNow, unlink } from "./flows/manage";
 
 const DEFAULT_WEB = "https://letscontinue.app";
-const WELCOMED = "letscontinue.welcomed";
 
 export function activate(context: vscode.ExtensionContext): void {
+  initOnboarding(context);
   const config = vscode.workspace.getConfiguration("letscontinue");
   const env = devEnvironment(config);
   // The helper (lc) is not part of the extension: setting up downloads it from GitHub releases into
@@ -55,19 +56,16 @@ export function activate(context: vscode.ExtensionContext): void {
     void state.refresh();
   });
 
-  // Without a sidebar there is no welcome view, so say hello once, the first time it isn't set up.
-  let greeted = context.globalState.get<boolean>(WELCOMED, false);
+  // The first time LetsContinue starts without being set up and linked, open the setup checklist.
+  // It stays available as "LetsContinue: Getting Started".
+  let checkedOnboarding = false;
   state.onDidChange(async (s) => {
-    const notSetUp = s ? !s.agent.installed : state.problem?.code === "not_installed";
-    if (greeted || !notSetUp) return;
-    greeted = true;
-    await context.globalState.update(WELCOMED, true);
-    const pick = await vscode.window.showInformationMessage(
-      "LetsContinue saves your AI chats and lets you continue them on your other computers. Set it up now?",
-      "Set Up",
-      "Later",
-    );
-    if (pick === "Set Up") await setUp(lc, state);
+    if (checkedOnboarding) return;
+    const code = state.problem?.code;
+    const notDone = s ? !s.agent.installed || !s.linked : code === "not_installed" || code === "helper_too_old";
+    if (!s && !notDone) return; // still loading, or an error to show first
+    checkedOnboarding = true;
+    if (notDone) await openSetupGuideOnce();
   });
 
   const web = env.LC_WEB || DEFAULT_WEB;
@@ -92,6 +90,7 @@ export function activate(context: vscode.ExtensionContext): void {
       return s?.linked && s.sync.incoming && !s.sync.lastError ? pullUpdates(lc, state) : openMenu({ lc, state, chats, helperUpdate });
     }),
     command("letscontinue.updateHelper", () => updateHelper(state, updates)),
+    command("letscontinue.gettingStarted", () => openSetupGuide()),
     command("letscontinue.updateExtension", () => showExtension(context.extension.id)),
     command("letscontinue.machines", () => openMachines(lc, (d: Device) => revokeMachine(lc, state, d))),
     command("letscontinue.setup", () => setUp(lc, state)),

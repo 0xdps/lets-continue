@@ -80,6 +80,7 @@ function buildItems(s: State | undefined, state: StateStore, chats: ChatStore, s
         detail: "Save your AI chats and continue them on your other computers. Installs a small helper from LetsContinue's GitHub releases.",
         run: cmd("letscontinue.setup"),
       },
+      { label: "$(checklist) Setup Checklist", run: cmd("letscontinue.gettingStarted") },
       { label: "$(info) How it works", run: cmd("letscontinue.openDocs") },
     ];
   }
@@ -196,6 +197,7 @@ export async function openMore(state: StateStore): Promise<void> {
     items.push({ label: "$(globe) Open Account Page", run: cmd("letscontinue.openAccount") });
   }
   items.push({ label: "$(desktop-download) Export All Chats…", run: cmd("letscontinue.exportAll") });
+  items.push({ label: "$(checklist) Setup Checklist", run: cmd("letscontinue.gettingStarted") });
   items.push({ label: "$(book) Help", run: cmd("letscontinue.openDocs") });
   items.push(separator(""));
   if (s?.linked) items.push({ label: "$(debug-disconnect) Unlink This Machine", run: cmd("letscontinue.unlink") });

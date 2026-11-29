@@ -71,7 +71,7 @@ function card(state: StateStore, s: State | undefined, helperUpdate: string | un
   if (state.problem?.code === "not_installed") {
     line("Save your AI chats and continue them on your other computers.");
     line("Setting up installs a small helper from LetsContinue's GitHub releases.");
-    links(["Set Up", "letscontinue.setup"]);
+    links(["Set Up", "letscontinue.setup"], ["Setup Checklist", "letscontinue.gettingStarted"]);
     return md;
   }
   if (state.problem?.code === "helper_too_old") {
@@ -101,7 +101,7 @@ function card(state: StateStore, s: State | undefined, helperUpdate: string | un
   if (!s.linked) {
     line(`$(device-desktop) Saving chats on this computer · ${s.chats.captured} saved`);
     line("Link this computer to continue chats on your others.");
-    links(["Link This Machine", "letscontinue.link"], ["Open Menu", "letscontinue.menu"]);
+    links(["Link This Machine", "letscontinue.link"], ["Setup Checklist", "letscontinue.gettingStarted"], ["Open Menu", "letscontinue.menu"]);
     return md;
   }
   const held = s.sync.heldForUpdate ?? 0;
@@ -137,7 +137,7 @@ function card(state: StateStore, s: State | undefined, helperUpdate: string | un
 
 const KIND = { new: "new", update: "updated", conflict: "changed on both" } as const;
 
-const commandIds = ["letscontinue.updateHelper", "letscontinue.updateExtension", "letscontinue.setup", "letscontinue.link", "letscontinue.menu", "letscontinue.continueChat", "letscontinue.syncNow", "letscontinue.machines", "letscontinue.pull"];
+const commandIds = ["letscontinue.gettingStarted", "letscontinue.updateHelper", "letscontinue.updateExtension", "letscontinue.setup", "letscontinue.link", "letscontinue.menu", "letscontinue.continueChat", "letscontinue.syncNow", "letscontinue.machines", "letscontinue.pull"];
 
 function escape(s: string): string {
   return s.replace(/[\\`*_{}[\]()#+\-.!|<>]/g, "\\$&");

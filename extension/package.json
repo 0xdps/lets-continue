@@ -144,6 +144,11 @@
         "command": "letscontinue.updateExtension",
         "title": "Update Extension",
         "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.gettingStarted",
+        "title": "Getting Started",
+        "category": "LetsContinue"
       }
     ],
     "icons": {
@@ -255,7 +260,71 @@
           "scope": "machine"
         }
       }
-    }
+    },
+    "walkthroughs": [
+      {
+        "id": "letscontinue.setup",
+        "title": "Get started with LetsContinue",
+        "description": "Set up LetsContinue on this computer, link it, and keep your recovery key safe. Each step ticks off when it's done.",
+        "steps": [
+          {
+            "id": "install",
+            "title": "Install the helper",
+            "description": "A small background helper saves your chats as you work and syncs them, encrypted. It's downloaded from LetsContinue's GitHub releases and checked before it runs.\n[Set Up LetsContinue](command:letscontinue.setup)",
+            "media": {
+              "markdown": "media/walkthrough/install.md"
+            },
+            "completionEvents": [
+              "onContext:letscontinue.installed"
+            ]
+          },
+          {
+            "id": "link",
+            "title": "Sign in and link this computer",
+            "description": "Sign in on letscontinue.app with Google or an email code, then approve this computer. Your chats can then follow you.\n[Link This Machine](command:letscontinue.link)",
+            "media": {
+              "markdown": "media/walkthrough/link.md"
+            },
+            "completionEvents": [
+              "onContext:letscontinue.linked"
+            ]
+          },
+          {
+            "id": "key",
+            "title": "Save your recovery key",
+            "description": "Your chats are encrypted with a key only your computers hold. Keep the recovery key somewhere safe: you need it to link your other computers, and nobody can recover it for you.\n[Show Recovery Key](command:letscontinue.showRecoveryKey)",
+            "media": {
+              "markdown": "media/walkthrough/key.md"
+            },
+            "completionEvents": [
+              "onContext:letscontinue.keySaved"
+            ]
+          },
+          {
+            "id": "choose",
+            "title": "Choose what syncs (optional)",
+            "description": "Everything syncs by default. Keep a work project on this computer only, or stop saving it.\n[Choose What Syncs](command:letscontinue.projectRules)",
+            "media": {
+              "markdown": "media/walkthrough/choose.md"
+            },
+            "completionEvents": [
+              "onCommand:letscontinue.projectRules"
+            ]
+          },
+          {
+            "id": "another",
+            "title": "Add your other computers",
+            "description": "Install LetsContinue on your other Macs, link them, and enter your recovery key. Then chats move between them.\n[How to Add a Computer](command:letscontinue.addMachine)",
+            "media": {
+              "markdown": "media/walkthrough/another.md"
+            },
+            "completionEvents": [
+              "onCommand:letscontinue.addMachine"
+            ]
+          }
+        ]
+      }
+    ]
   },
   "scripts": {
     "build": "tsc",

@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { Lc, LcError } from "../lc";
 import type { StateStore } from "../state";
 import { downloadAndInstall, helperMessage } from "./helper";
+import { markKeySaved } from "../onboarding";
 
 export async function setUp(lc: Lc | undefined, state: StateStore): Promise<void> {
   if (!lc) return missingHelper();
@@ -73,6 +74,8 @@ export async function link(lc: Lc | undefined, state: StateStore): Promise<void>
     if (result.recoveryKey) {
       await showRecoveryKey(result.recoveryKey, true);
     } else if (!result.alreadyLinked) {
+      // Linked with the account's existing key, so the person has their recovery key.
+      await markKeySaved();
       void vscode.window.showInformationMessage("This machine is linked. Your chats now follow you to your other computers.");
     }
   } catch (err) {
@@ -98,6 +101,7 @@ export async function showRecoveryKey(key: string, firstTime: boolean): Promise<
   );
   if (pick === "Copy Key") {
     await vscode.env.clipboard.writeText(key);
+    await markKeySaved();
     vscode.window.setStatusBarMessage("$(check) Recovery key copied", 4000);
   }
 }

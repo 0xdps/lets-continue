@@ -4,6 +4,7 @@
 
 - The helper's command is now `letscontinue` instead of `lc`, which other tools often use. Setting up installs helper 0.2.0 and replaces an older one; your chats stay.
 - A leftover development helper is no longer taken for a real one: LetsContinue offers to set up or update instead.
+- A setup checklist (**LetsContinue: Getting Started**) opens the first time: install the helper, sign in and link this computer, save your recovery key, choose what syncs, add your other computers. Each step ticks off when it's done.
 
 ## 0.0.1
 
