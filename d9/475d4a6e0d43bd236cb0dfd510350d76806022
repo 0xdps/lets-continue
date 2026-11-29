@@ -1,0 +1,41 @@
+extension/src/extension.ts
+  s_e4871dc638a462::t_4291fc8011a89e 12,19,59-61,63-68,93
+extension/CHANGELOG.md
+  s_e4871dc638a462::t_dc13996461fec6 7
+extension/src/onboarding.ts
+  s_e4871dc638a462::t_e148cfc2853cab 1-34
+extension/media/walkthrough/link.md
+  s_e4871dc638a462::t_e148cfc2853cab 1-9
+extension/media/walkthrough/install.md
+  s_e4871dc638a462::t_e148cfc2853cab 1-9
+extension/media/walkthrough/choose.md
+  s_e4871dc638a462::t_e148cfc2853cab 1-8
+extension/media/walkthrough/another.md
+  s_e4871dc638a462::t_e148cfc2853cab 1-9
+extension/src/flows/setup.ts
+  s_e4871dc638a462::t_4291fc8011a89e 5,77-78,104
+extension/src/menu.ts
+  s_e4871dc638a462::t_4291fc8011a89e 83,200
+extension/media/walkthrough/key.md
+  s_e4871dc638a462::t_e148cfc2853cab 1-9
+extension/package.json
+  s_e4871dc638a462::t_5ad2bcb66f1cc8 147-151,263-327
+extension/src/statusBar.ts
+  s_e4871dc638a462::t_4291fc8011a89e 74,104,140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d9475d4a6e0d43bd236cb0dfd510350d76806022",
+  "prompts": {},
+  "sessions": {
+    "s_e4871dc638a462": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ef60eaae-ba3b-41ac-b091-ef63faec5f02",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
