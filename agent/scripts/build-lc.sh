@@ -17,8 +17,10 @@ case "$arch" in
   *) echo "arch must be arm64 or amd64" >&2; exit 2 ;;
 esac
 
-cd "$(dirname "$0")/.."
+# The output path may be relative to where this was run from; build from the agent directory.
 mkdir -p "$(dirname "$out")"
+out="$(cd "$(dirname "$out")" && pwd)/$(basename "$out")"
+cd "$(dirname "$0")/.."
 CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" GOFLAGS=-mod=readonly \
   go build -trimpath -buildvcs=false \
   -ldflags "-s -w -buildid= -X main.version=${version}" \
