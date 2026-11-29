@@ -1,0 +1,48 @@
+name: Bug report
+description: Something in LetsContinue does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste chat content, tokens, keys or your recovery key. Redact paths if they are sensitive.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: editor
+    attributes:
+      label: Editor
+      multiple: true
+      options: [Cursor, VS Code, VS Code Insiders]
+    validations:
+      required: true
+  - type: input
+    id: editor-version
+    attributes:
+      label: Editor version
+      description: Help > About
+  - type: input
+    id: extension-version
+    attributes:
+      label: LetsContinue extension version
+      description: In the Extensions view
+  - type: input
+    id: lc-version
+    attributes:
+      label: Helper version
+      description: Output of `~/.lc/bin/lc version`
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: macOS 15.1 (arm64)
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output of `~/.lc/bin/lc status`
+      render: shell

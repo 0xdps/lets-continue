@@ -110,6 +110,8 @@ Where to look for what:
 
 Questions: [letscontinue.app/faq](https://letscontinue.app/faq) or [open an issue](https://github.com/0xdps/lets-continue/issues). Found a security problem? Please report it privately: see [SECURITY.md](SECURITY.md).
 
+Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md). See [SUPPORT.md](SUPPORT.md) for where to ask what.
+
 ## License
 
 [Functional Source License 1.1, Apache 2.0 future license](LICENSE) (`FSL-1.1-ALv2`). You may read, build, run, modify and share it for any purpose, including at work, except offering a competing product or service. Each version becomes available under the Apache License 2.0 two years after it is published.

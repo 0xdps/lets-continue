@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/0xdps/lets-continue/security/advisories/new
+    about: Report security issues privately, not in a public issue.
+  - name: Questions about using LetsContinue
+    url: https://letscontinue.app/faq
+    about: Setup, syncing, privacy and troubleshooting are answered in the FAQ and docs.
