@@ -4,8 +4,8 @@ The agent (`agent`, the `lc` helper) and the extension (`extension`) are release
 
 | | Version lives in | Changelog | Tag | Reaches users through |
 |---|---|---|---|---|
-| Agent (helper) | `agent/VERSION` | `agent/CHANGELOG.md` | `agent/vX.Y.Z` | This repository's GitHub releases, signed |
-| Extension | `extension/package.json` | `extension/CHANGELOG.md` | `extension/vX.Y.Z` | VS Code Marketplace and Open VSX |
+| Agent (helper) | `agent/VERSION` | `agent/CHANGELOG.md` | `va-X.Y.Z` | This repository's GitHub releases, signed |
+| Extension | `extension/package.json` | `extension/CHANGELOG.md` | `vx-X.Y.Z` | VS Code Marketplace and Open VSX |
 
 The extension doesn't contain the helper. Setting up downloads the newest helper from `github.com/0xdps/lets-continue/releases/latest/download/`, checks the signature of `lc-release.json` against the key in `extension/src/releaseKey.ts` and the helper's SHA-256 against that manifest, then runs it to install itself into `~/.lc/bin`. Afterwards the extension checks for a newer helper every 12 hours and asks once per version; **Update** installs it the same way.
 
@@ -31,16 +31,17 @@ Read [COMPATIBILITY.md](COMPATIBILITY.md). In short:
 
 The extension always installs the **newest** helper. So the newest helper must speak the `lc api` of the extensions people have. If a helper bumps `apiVersion`, release the matching extension right after it: until then, new installs ask people to update the extension first. `scripts/check-release.sh` warns about this.
 
-## Semver
+## Tags and versions
 
-- **Helper:** minor for new behaviour, patch for fixes.
-- **Extension:** minor for new features, patch for fixes.
-- Versions below 1.0 are early access. A tag with a suffix (`agent/v0.4.0-rc.1`) is a pre-release: it's published to GitHub but never becomes the "latest" release, so no extension installs it, and an extension pre-release isn't sent to the marketplaces.
+- **Tags:** `va-X.Y.Z` releases the helper (agent), `vx-X.Y.Z` releases the extension. Always three plain numbers: no `v1.2`, no suffixes such as `-rc.1`, no extra segments. The workflows only start for tags of exactly that shape, and `scripts/check-release.sh` rejects anything else.
+- **Forward only:** a release must be newer than the latest tag of its kind, and a tag is never reused. The check refuses otherwise.
+- **Numbers:** minor for new behaviour or features, patch for fixes. Versions below 1.0 are early access.
+- There are no pre-releases: whatever is tagged is published, and a helper release becomes the one every extension installs.
 
 ## Releasing the helper
 
 1. Add a `## X.Y.Z` section to `agent/CHANGELOG.md`, written for people using LetsContinue, and set `agent/VERSION`. Merge to `trunk`.
-2. `just release-check agent X.Y.Z` (it changes nothing), then `just release agent X.Y.Z`. That tags `agent/vX.Y.Z` on what is on GitHub and pushes the tag. It refuses with uncommitted changes.
+2. `just release-check agent X.Y.Z` (it changes nothing), then `just release agent X.Y.Z`. That tags `va-X.Y.Z` on what is on GitHub and pushes the tag. It refuses with uncommitted changes.
 3. `release-agent.yml` tests, builds `lc-darwin-arm64` and `lc-darwin-x64` reproducibly, writes and signs `lc-release.json`, and publishes the helpers, the manifest and checksums as this repository's latest release. It then checks that `releases/latest/download/lc-release.json` serves the new version. Within 12 hours every extension offers the update.
 
 ## Releasing the extension

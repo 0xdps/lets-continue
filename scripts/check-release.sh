@@ -1,25 +1,34 @@
 #!/usr/bin/env bash
 # Checks a release tag before it is pushed. The release workflows run it again first thing.
 #
-#   scripts/check-release.sh agent/v0.2.0
-#   scripts/check-release.sh extension/v0.3.0
+#   scripts/check-release.sh va-0.2.0     a helper (agent) release
+#   scripts/check-release.sh vx-0.3.0     an extension release
 #
-# Run it on the commit you are about to tag. It changes nothing.
+# Tags are va-X.Y.Z (agent) and vx-X.Y.Z (extension), with plain numbers: no suffixes. Run it on the
+# commit you are about to tag. It changes nothing.
 set -euo pipefail
 
-tag="${1:?usage: check-release.sh <agent/vX.Y.Z | extension/vX.Y.Z>}"
+tag="${1:?usage: check-release.sh <va-X.Y.Z | vx-X.Y.Z>}"
 cd "$(dirname "$0")/.."
 
 fail() { echo "not ready: $*" >&2; exit 1; }
 sort_versions() { sort -t. -k1,1n -k2,2n -k3,3n; }
-# The newest non-pre-release version tagged <component>/vX.Y.Z, without the prefix.
-latest_tag() { git tag -l "$1/v*" | sed "s|^$1/v||" | { grep -v -- - || true; } | sort_versions | tail -1; }
+# The newest version tagged <prefix>-X.Y.Z (prefix va or vx), without the prefix.
+latest_tag() { git tag -l "$1-*" | sed "s|^$1-||" | { grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort_versions | tail -1; }
 
-if ! [[ "$tag" =~ ^(agent|extension)/v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)$ ]]; then
-  fail "'${tag}' is not agent/vX.Y.Z or extension/vX.Y.Z"
+if ! [[ "$tag" =~ ^(va|vx)-([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+  fail "'${tag}' is not va-X.Y.Z (agent) or vx-X.Y.Z (extension): three plain numbers, no suffix"
 fi
-component="${BASH_REMATCH[1]}"
+prefix="${BASH_REMATCH[1]}"
 version="${BASH_REMATCH[2]}"
+case "$prefix" in va) component=agent ;; vx) component=extension ;; esac
+
+# A release moves forward: never a tag that exists, and never a version at or below the newest one.
+! git rev-parse --quiet --verify "refs/tags/${tag}" >/dev/null || fail "${tag} already exists"
+newest="$(latest_tag "$prefix")"
+if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$newest" "$version" | sort_versions | tail -1)" != "$version" ]; then
+  fail "${version} is not newer than the latest ${component} release, ${newest}"
+fi
 
 case "$component" in
   agent)
@@ -28,9 +37,9 @@ case "$component" in
     scripts/changelog-section.sh agent/CHANGELOG.md "$version" >/dev/null
     # Users can install this helper only from an extension that speaks its lc api version.
     this_api="$(sed -n 's/^const apiVersion = \([0-9]*\)$/\1/p' agent/cmd/lc/apicmd.go)"
-    ext="$(latest_tag extension)"
+    ext="$(latest_tag vx)"
     if [ -n "$ext" ]; then
-      ext_api="$(git show "extension/v${ext}:extension/src/compat.ts" 2>/dev/null | sed -n 's/^export const API_VERSION = \([0-9]*\);$/\1/p')"
+      ext_api="$(git show "vx-${ext}:extension/src/compat.ts" 2>/dev/null | sed -n 's/^export const API_VERSION = \([0-9]*\);$/\1/p')"
       if [ -n "$ext_api" ] && [ "$ext_api" != "$this_api" ]; then
         echo "warning: this helper speaks lc api ${this_api}, the newest extension (${ext}) ${ext_api}. Until an extension with API_VERSION = ${this_api} is out, nobody can install this helper." >&2
       fi
@@ -46,9 +55,9 @@ case "$component" in
     # is at least MIN_HELPER_VERSION, must already be out.
     api="$(sed -n 's/^export const API_VERSION = \([0-9]*\);$/\1/p' extension/src/compat.ts)"
     min="$(sed -n 's/^export const MIN_HELPER_VERSION = "\(.*\)";$/\1/p' extension/src/compat.ts)"
-    latest="$(latest_tag agent)"
-    [ -n "$latest" ] || fail "no helper has been released yet. Release the agent first (agent/vX.Y.Z)."
-    agent_api="$(git show "agent/v${latest}:agent/cmd/lc/apicmd.go" | sed -n 's/^const apiVersion = \([0-9]*\)$/\1/p')"
+    latest="$(latest_tag va)"
+    [ -n "$latest" ] || fail "no helper has been released yet. Release the agent first (va-X.Y.Z)."
+    agent_api="$(git show "va-${latest}:agent/cmd/lc/apicmd.go" | sed -n 's/^const apiVersion = \([0-9]*\)$/\1/p')"
     [ "$agent_api" = "$api" ] || fail "the newest helper (agent ${latest}) speaks lc api ${agent_api:-?}, this extension ${api}. Release a matching helper first."
     [ "$(printf '%s\n%s\n' "$min" "$latest" | sort_versions | head -1)" = "$min" ] \
       || fail "MIN_HELPER_VERSION is ${min}, but the newest helper release is ${latest}"

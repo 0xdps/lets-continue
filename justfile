@@ -73,7 +73,16 @@ push:
 
 # What a release would need, without releasing. Example: just release-check agent 0.2.0
 release-check component version:
-    scripts/check-release.sh "{{component}}/v{{version}}"
+    scripts/check-release.sh "$(just _tag {{component}} {{version}})"
+
+# The tag of a release: agent 0.2.0 is va-0.2.0, extension 0.3.0 is vx-0.3.0.
+_tag component version:
+    #!/usr/bin/env bash
+    case "{{component}}" in
+      agent) echo "va-{{version}}" ;;
+      extension) echo "vx-{{version}}" ;;
+      *) echo "component must be agent or extension" >&2; exit 1 ;;
+    esac
 
 # The helper (agent) goes first: an extension release is refused until a compatible one exists.
 # Tag a release and push the tag, which starts its workflow. Example: just release agent 0.2.0
@@ -83,6 +92,7 @@ release component version: (release-check component version)
     [ -z "$(git status --porcelain)" ] || { echo "commit your changes first" >&2; exit 1; }
     git fetch --quiet origin
     [ "$(git rev-parse HEAD)" = "$(git rev-parse '@{upstream}')" ] || { echo "push (or pull) first: the tag must be on what is on GitHub" >&2; exit 1; }
-    git tag "{{component}}/v{{version}}"
-    git push origin "{{component}}/v{{version}}"
-    echo "pushed {{component}}/v{{version}}: https://github.com/0xdps/lets-continue/actions"
+    tag="$(just _tag {{component}} {{version}})"
+    git tag "$tag"
+    git push origin "$tag"
+    echo "pushed $tag: https://github.com/0xdps/lets-continue/actions"

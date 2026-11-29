@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const [dir, version] = process.argv.slice(2);
-if (!dir || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version ?? "")) {
+if (!dir || !/^\d+\.\d+\.\d+$/.test(version ?? "")) {
   console.error("usage: node scripts/release-manifest.mjs <dir> <version>");
   process.exit(2);
 }

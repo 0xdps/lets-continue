@@ -1,6 +1,7 @@
 name: Release agent
 
-# Push a tag such as agent/v0.2.0 to release the lc helper. The tag must match agent/VERSION and
+# Push a tag such as va-0.2.0 to release the lc helper (va = version of the agent: always three plain
+# numbers, no suffix). The tag must match agent/VERSION and
 # agent/CHANGELOG.md must have an entry for it (scripts/check-release.sh checks both).
 #
 # The helper is not inside the extension: the extension downloads it from this repository's latest
@@ -11,7 +12,7 @@ name: Release agent
 # Secret: AGENT_SIGNING_KEY, the private key from scripts/new-signing-key.mjs.
 on:
   push:
-    tags: ["agent/v*"]
+    tags: ["va-[0-9]+.[0-9]+.[0-9]+"]
 
 permissions:
   contents: write
@@ -41,7 +42,7 @@ jobs:
         run: go test ./...
       - name: Build helpers
         run: |
-          version="${GITHUB_REF_NAME#agent/v}"
+          version="${GITHUB_REF_NAME#va-}"
           mkdir -p dist
           : > dist/checksums.txt
           for pair in arm64:arm64 amd64:x64; do
@@ -52,10 +53,10 @@ jobs:
             (cd dist && shasum -a 256 "${name}" >> checksums.txt)
           done
       - name: Sign the release manifest
-        run: node scripts/release-manifest.mjs dist "${GITHUB_REF_NAME#agent/v}"
+        run: node scripts/release-manifest.mjs dist "${GITHUB_REF_NAME#va-}"
       - name: Write release notes
         run: |
-          version="${GITHUB_REF_NAME#agent/v}"
+          version="${GITHUB_REF_NAME#va-}"
           {
             scripts/changelog-section.sh agent/CHANGELOG.md "${version}"
             echo
@@ -68,15 +69,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Only a helper release may be the repository's "latest": the extension downloads from there.
-          flags="--latest"
-          case "${GITHUB_REF_NAME}" in *-*) flags="--prerelease --latest=false" ;; esac
+          # Only a helper release is the repository's "latest": the extension downloads from there.
           gh release create "${GITHUB_REF_NAME}" dist/lc-darwin-arm64 dist/lc-darwin-x64 dist/lc-release.json dist/lc-release.json.sig dist/checksums.txt \
-            --title "Helper ${GITHUB_REF_NAME#agent/v}" --notes-file dist/notes.md --verify-tag ${flags}
+            --title "Helper ${GITHUB_REF_NAME#va-}" --notes-file dist/notes.md --verify-tag --latest
       - name: Check what the extension will download
-        if: ${{ !contains(github.ref_name, '-') }}
         run: |
-          version="${GITHUB_REF_NAME#agent/v}"
+          version="${GITHUB_REF_NAME#va-}"
           for attempt in 1 2 3 4 5 6; do
             got="$(curl -fsSL https://github.com/0xdps/lets-continue/releases/latest/download/lc-release.json | node -p 'JSON.parse(require("fs").readFileSync(0)).version' || true)"
             [ "${got}" = "${version}" ] && exit 0

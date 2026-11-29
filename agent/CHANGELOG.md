@@ -1,6 +1,6 @@
 # Changelog
 
-The `lc` helper that the LetsContinue extension ships and runs. It has its own version, released as `agent/vX.Y.Z`, separate from the extension's. The extension names the helper version it ships in its own release notes.
+The `lc` helper that the LetsContinue extension ships and runs. It has its own version, released as `va-X.Y.Z`, separate from the extension's. The extension names the helper version it ships in its own release notes.
 
 ## 0.1.0
 

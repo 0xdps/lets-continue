@@ -24,7 +24,7 @@ case "$(file -b "$installed")" in
   *x86_64*) arch=amd64 ;;
   *) echo "${installed/#$HOME/~} is not a Mac helper binary." >&2; exit 1 ;;
 esac
-tag="agent/v$version"
+tag="va-$version"
 echo "Installed: ${installed/#$HOME/~}"
 echo "Helper:    $version ($arch)"
 

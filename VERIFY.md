@@ -26,12 +26,12 @@ cd lets-continue
 ./verify.sh
 ```
 
-`verify.sh` finds the installed helper, reads its version from `~/.lc/bin/VERSION` (it never runs the helper), checks out the matching `agent/v…` tag, rebuilds `lc` and compares the two:
+`verify.sh` finds the installed helper, reads its version from `~/.lc/bin/VERSION` (it never runs the helper), checks out the matching `va-…` tag, rebuilds `lc` and compares the two:
 
 ```
 Installed: ~/.lc/bin/lc
 Helper:    0.1.0 (arm64)
-Building from tag agent/v0.1.0...
+Building from tag va-0.1.0...
 Installed  531dbd82021005fefc368c62675ff10fc9a89ed6afcf108f153b813dc6d42269
 Rebuilt    531dbd82021005fefc368c62675ff10fc9a89ed6afcf108f153b813dc6d42269
 Match: your helper was built from this source.
@@ -42,7 +42,7 @@ Match: your helper was built from this source.
 1. The helper is `~/.lc/bin/lc`. Its version is in `~/.lc/bin/VERSION`. (Don't run the helper to ask it: it's the thing you are checking.) `file ~/.lc/bin/lc` says whether it is for `arm64` (Apple silicon) or `x86_64` (Intel).
 2. Check out that version and build it:
    ```bash
-   git checkout agent/v0.1.0
+   git checkout va-0.1.0
    agent/scripts/build-lc.sh arm64 0.1.0 /tmp/lc   # amd64 on an Intel Mac
    ```
 3. Compare the two files:
@@ -68,5 +68,5 @@ The extension's code is plain JavaScript in its installed folder (`dist/`), comp
 
 The helper (`agent/`) and the extension (`extension/`) are released separately and tagged separately:
 
-- `agent/vX.Y.Z` is a helper release: the helpers, `lc-release.json` and its signature, and checksums. The newest one is this repository's "latest" release, which is where the extension downloads from. [`agent/CHANGELOG.md`](agent/CHANGELOG.md) says what changed.
-- `extension/vX.Y.Z` is the source of an extension release, published to the VS Code Marketplace and Open VSX. [`extension/CHANGELOG.md`](extension/CHANGELOG.md) says what changed.
+- `va-X.Y.Z` is a helper release (`va` for version of the agent): the helpers, `lc-release.json` and its signature, and checksums. The newest one is this repository's "latest" release, which is where the extension downloads from. [`agent/CHANGELOG.md`](agent/CHANGELOG.md) says what changed.
+- `vx-X.Y.Z` is the source of an extension release (`vx` for version of the extension), published to the VS Code Marketplace and Open VSX. [`extension/CHANGELOG.md`](extension/CHANGELOG.md) says what changed.
