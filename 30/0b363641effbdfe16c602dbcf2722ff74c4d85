@@ -1,0 +1,43 @@
+justfile
+  s_e4871dc638a462::t_f979677b3d554d 76-85,95-98
+.github/workflows/release-extension.yml
+  s_e4871dc638a462::t_82f3799c17b0fa 3-4,17,50,56,58,60,62,64
+agent/CHANGELOG.md
+  s_e4871dc638a462::t_f979677b3d554d 3
+verify.sh
+  s_e4871dc638a462::t_f979677b3d554d 27
+.github/FUNDING.yml
+  h_95aea6b4aa8772 2
+scripts/check-release.sh
+  s_e4871dc638a462::t_f979677b3d554d 4-5,7-8,11,16-17,19-20,22,24-31,40,42,58-60
+scripts/release-manifest.mjs
+  s_e4871dc638a462::t_f979677b3d554d 16
+docs/RELEASING.md
+  s_e4871dc638a462::t_1b00edde6ccc0c 34,36-39
+  s_e4871dc638a462::t_6404fb6b665121 7-8,44
+VERIFY.md
+  s_e4871dc638a462::t_6404fb6b665121 29,34,45,71-72
+.github/workflows/release-agent.yml
+  s_e4871dc638a462::t_82f3799c17b0fa 3-4,15,45,56,59,72,74,77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "300b363641effbdfe16c602dbcf2722ff74c4d85",
+  "prompts": {},
+  "humans": {
+    "h_95aea6b4aa8772": {
+      "author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_e4871dc638a462": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ef60eaae-ba3b-41ac-b091-ef63faec5f02",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
