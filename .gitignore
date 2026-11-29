@@ -1,5 +1,14 @@
 node_modules/
 dist/
-extension/bin/
 *.vsix
+*.tsbuildinfo
 .DS_Store
+.vscode/
+
+# Local builds and data
+/agent/lc
+*.db
+*.db-wal
+*.db-shm
+# A development copy of lc the extension picks up when it exists
+/extension/bin/

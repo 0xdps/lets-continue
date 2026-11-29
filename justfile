@@ -1,0 +1,88 @@
+set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
+
+default:
+    @just --list
+
+# ---- checks -------------------------------------------------------------------------------
+
+test: test-agent test-js
+
+test-agent:
+    cd agent && go test ./...
+
+test-js:
+    pnpm test
+
+typecheck:
+    pnpm typecheck
+
+lint:
+    cd agent && go vet ./... && test -z "$(gofmt -l .)"
+
+# Everything CI runs.
+check: lint test typecheck
+
+# ---- the agent (lc) -----------------------------------------------------------------------
+
+build-agent:
+    cd agent && go build -o ../dist/lc ./cmd/lc
+
+# Run the agent from source: just agent status
+agent *args:
+    cd agent && go run ./cmd/lc {{args}}
+
+# Uses ~/.lc-dev and the local servers (from `just dev-all` in the private repo), so test links never touch ~/.lc. For your real chats: LC_HOME=~/.lc just lc sync
+# Run the locally built lc. Example: just lc link
+lc *args: build-agent
+    LC_HOME="${LC_HOME:-$HOME/.lc-dev}" \
+    LC_SERVER="${LC_SERVER:-http://localhost:8787}" \
+    LC_WEB="${LC_WEB:-http://localhost:4321}" \
+    ./dist/lc {{args}}
+
+# Install a local build of lc into ~/.lc/bin, with its hooks and background helper.
+install:
+    cd agent && go run ./cmd/lc install
+
+# ---- the extension ------------------------------------------------------------------------
+
+# Another editor: just extension "Visual Studio Code"
+# Open an editor window running the extension from source, with a local helper in extension/bin.
+extension app="Cursor": build-agent
+    mkdir -p extension/bin && cp dist/lc extension/bin/lc
+    pnpm --filter letscontinue build
+    open -n -a "{{app}}" --args --extensionDevelopmentPath="$PWD/extension"
+
+# The helper isn't inside: setting up downloads it from GitHub releases. For a local helper, run `just install`.
+# Package the extension into dist/letscontinue-<version>.vsix.
+package-extension:
+    pnpm --filter letscontinue run package
+
+# Install a packaged extension into an editor, for testing the real thing: just install-extension Cursor
+install-extension app="Cursor": package-extension
+    "/Applications/{{app}}.app/Contents/Resources/app/bin/{{ if app == "Cursor" { "cursor" } else { "code" } }}" --install-extension "dist/letscontinue-$(node -p "require('./extension/package.json').version").vsix"
+
+# ---- committing and releasing -------------------------------------------------------------
+
+# Commit everything in this repository: just commit "Fix X"
+commit message:
+    git add -A
+    git commit -m "{{message}}"
+
+push:
+    git push origin HEAD
+
+# What a release would need, without releasing. Example: just release-check agent 0.2.0
+release-check component version:
+    scripts/check-release.sh "{{component}}/v{{version}}"
+
+# The helper (agent) goes first: an extension release is refused until a compatible one exists.
+# Tag a release and push the tag, which starts its workflow. Example: just release agent 0.2.0
+release component version: (release-check component version)
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -z "$(git status --porcelain)" ] || { echo "commit your changes first" >&2; exit 1; }
+    git fetch --quiet origin
+    [ "$(git rev-parse HEAD)" = "$(git rev-parse '@{upstream}')" ] || { echo "push (or pull) first: the tag must be on what is on GitHub" >&2; exit 1; }
+    git tag "{{component}}/v{{version}}"
+    git push origin "{{component}}/v{{version}}"
+    echo "pushed {{component}}/v{{version}}: https://github.com/0xdps/lets-continue/actions"

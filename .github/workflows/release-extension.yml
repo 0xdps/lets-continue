@@ -1,0 +1,65 @@
+name: Release extension
+
+# Push a tag such as extension/v0.3.0 to release the editor extension. The tag must match
+# extension/package.json and extension/CHANGELOG.md must have an entry for it.
+#
+# The extension doesn't contain the helper: it installs the newest helper release (release-agent.yml)
+# and offers updates. scripts/check-release.sh refuses an extension release unless a helper that
+# speaks its lc api version, at least MIN_HELPER_VERSION, has been released, and the extension
+# carries the release key.
+#
+# This publishes the VSIX to a GitHub release here (never as the "latest" release, which is reserved
+# for helpers), then with VSCE_PAT and OVSX_PAT to the VS Code Marketplace and Open VSX (used by
+# Cursor). The source is this repository, so there is nothing else to publish.
+on:
+  push:
+    tags: ["extension/v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Check the release
+        run: scripts/check-release.sh "${GITHUB_REF_NAME}"
+      - name: Check the helper it will install
+        run: |
+          api="$(sed -n 's/^export const API_VERSION = \([0-9]*\);$/\1/p' extension/src/compat.ts)"
+          curl -fsSL https://github.com/0xdps/lets-continue/releases/latest/download/lc-release.json \
+            | node -e 'const m = JSON.parse(require("fs").readFileSync(0)); if (m.api !== Number(process.argv[1])) { console.error(`the published helper ${m.version} speaks lc api ${m.api}, this extension ${process.argv[1]}`); process.exit(1); } console.log(`installs helper ${m.version}`);' "${api}"
+      - name: Test
+        run: pnpm --filter letscontinue run test
+      - name: Package extension
+        run: pnpm --filter letscontinue run package --out "$PWD/dist"
+      - name: Write release notes
+        run: scripts/changelog-section.sh extension/CHANGELOG.md "${GITHUB_REF_NAME#extension/v}" > dist/notes.md
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=""
+          case "${GITHUB_REF_NAME}" in *-*) flags="--prerelease" ;; esac
+          gh release create "${GITHUB_REF_NAME}" dist/*.vsix \
+            --title "Extension ${GITHUB_REF_NAME#extension/v}" --notes-file dist/notes.md --verify-tag --latest=false ${flags}
+      - name: Publish extension to the VS Code Marketplace
+        if: ${{ env.VSCE_PAT != '' && !contains(github.ref_name, '-') }}
+        working-directory: extension
+        run: npx vsce publish --skip-license --packagePath ../../dist/letscontinue-${GITHUB_REF_NAME#extension/v}.vsix
+      - name: Publish extension to Open VSX
+        if: ${{ env.OVSX_PAT != '' && !contains(github.ref_name, '-') }}
+        working-directory: extension
+        run: npx ovsx publish --packagePath ../../dist/letscontinue-${GITHUB_REF_NAME#extension/v}.vsix

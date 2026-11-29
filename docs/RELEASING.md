@@ -1,0 +1,54 @@
+# Releasing
+
+The agent (`agent`, the `lc` helper) and the extension (`extension`) are released, versioned and installed **separately**:
+
+| | Version lives in | Changelog | Tag | Reaches users through |
+|---|---|---|---|---|
+| Agent (helper) | `agent/VERSION` | `agent/CHANGELOG.md` | `agent/vX.Y.Z` | This repository's GitHub releases, signed |
+| Extension | `extension/package.json` | `extension/CHANGELOG.md` | `extension/vX.Y.Z` | VS Code Marketplace and Open VSX |
+
+The extension doesn't contain the helper. Setting up downloads the newest helper from `github.com/0xdps/lets-continue/releases/latest/download/`, checks the signature of `lc-release.json` against the key in `extension/src/releaseKey.ts` and the helper's SHA-256 against that manifest, then runs it to install itself into `~/.lc/bin`. Afterwards the extension checks for a newer helper every 12 hours and asks once per version; **Update** installs it the same way.
+
+So a helper fix ships without an extension release, and an extension release never touches the helper.
+
+Releases are made from this repository by its workflows, started with `just release <agent|extension> <version>`.
+
+## One-time setup
+
+1. Create the signing key: `node scripts/new-signing-key.mjs ~/letscontinue-agent-signing-key.pem`. It writes the private key there (mode 600, never printed) and the public key into `extension/src/releaseKey.ts`. Commit that file.
+2. `gh secret set AGENT_SIGNING_KEY < ~/letscontinue-agent-signing-key.pem`, then back the file up (a password manager) and remove it from disk.
+3. Repository secrets: `VSCE_PAT` (VS Code Marketplace) and `OVSX_PAT` (Open VSX). Releases use the workflow's own token, so nothing else is needed.
+
+A lost or leaked signing key means a new key, an extension release carrying it, and helpers signed with the new key from then on. Extensions with the old key can't install those, so they must update first.
+
+## Compatibility
+
+Read [COMPATIBILITY.md](COMPATIBILITY.md). In short:
+
+- **Extension and helper:** `lc api` reports `api` and `version`. The extension accepts `api == API_VERSION` and `version >= MIN_HELPER_VERSION` (both in `extension/src/compat.ts`); otherwise it asks to update whichever side is behind. A change to an `lc api` shape that an older extension would misread bumps `apiVersion` in `apicmd.go` and `API_VERSION` together. When the extension starts relying on new helper behaviour, raise `MIN_HELPER_VERSION`.
+- **Helper and helper** (your computers, through the cloud): a change older helpers would misread bumps `eventsFormat`, `metaFormat` or the envelope version; older helpers hold that data back and ask to be updated. Adding a field they can ignore needs no bump.
+- **Helper and server:** the sync API only gains routes and fields under `/v1`. Deploy it before releasing a helper that needs the change.
+
+The extension always installs the **newest** helper. So the newest helper must speak the `lc api` of the extensions people have. If a helper bumps `apiVersion`, release the matching extension right after it: until then, new installs ask people to update the extension first. `scripts/check-release.sh` warns about this.
+
+## Semver
+
+- **Helper:** minor for new behaviour, patch for fixes.
+- **Extension:** minor for new features, patch for fixes.
+- Versions below 1.0 are early access. A tag with a suffix (`agent/v0.4.0-rc.1`) is a pre-release: it's published to GitHub but never becomes the "latest" release, so no extension installs it, and an extension pre-release isn't sent to the marketplaces.
+
+## Releasing the helper
+
+1. Add a `## X.Y.Z` section to `agent/CHANGELOG.md`, written for people using LetsContinue, and set `agent/VERSION`. Merge to `trunk`.
+2. `just release-check agent X.Y.Z` (it changes nothing), then `just release agent X.Y.Z`. That tags `agent/vX.Y.Z` on what is on GitHub and pushes the tag. It refuses with uncommitted changes.
+3. `release-agent.yml` tests, builds `lc-darwin-arm64` and `lc-darwin-x64` reproducibly, writes and signs `lc-release.json`, and publishes the helpers, the manifest and checksums as this repository's latest release. It then checks that `releases/latest/download/lc-release.json` serves the new version. Within 12 hours every extension offers the update.
+
+## Releasing the extension
+
+1. Add a `## X.Y.Z` section to `extension/CHANGELOG.md` (the marketplace shows this file) and set `version` in `extension/package.json`. Merge to `trunk`.
+2. `just release-check extension X.Y.Z`. It refuses unless a released helper speaks the extension's `API_VERSION`, is at least `MIN_HELPER_VERSION`, and the extension carries a release key. Then `just release extension X.Y.Z`.
+3. `release-extension.yml` checks that the published latest helper speaks its `lc api`, tests, packages one VSIX for every Mac, publishes it to a GitHub release (never the "latest", which is reserved for helpers), then to the marketplaces.
+
+## Changelog style
+
+Written for people using LetsContinue, not for developers: what they can do now or what stopped going wrong. Newest version first, one `## X.Y.Z` heading each, short bullets. `scripts/changelog-section.sh <file> <version>` prints one entry; a release fails if its entry is missing or empty.
