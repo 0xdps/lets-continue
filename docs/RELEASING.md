@@ -17,7 +17,7 @@ Releases are made from this repository by its workflows, started with `just rele
 
 1. Create the signing key: `node scripts/new-signing-key.mjs ~/letscontinue-agent-signing-key.pem`. It writes the private key there (mode 600, never printed) and the public key into `extension/src/releaseKey.ts`. Commit that file.
 2. `gh secret set AGENT_SIGNING_KEY < ~/letscontinue-agent-signing-key.pem`, then back the file up (a password manager) and remove it from disk.
-3. Repository secrets: `VSCE_PAT` (VS Code Marketplace) and `OVSX_PAT` (Open VSX). Releases use the workflow's own token, so nothing else is needed.
+3. Repository secrets: `VSCE_PAT` (VS Code Marketplace) and `OVSX_PAT` (Open VSX). Until a real token is set, the secret may hold the placeholder `REPLACE_ME`, and the release skips that marketplace. Releases use the workflow's own token, so nothing else is needed.
 
 A lost or leaked signing key means a new key, an extension release carrying it, and helpers signed with the new key from then on. Extensions with the old key can't install those, so they must update first.
 
