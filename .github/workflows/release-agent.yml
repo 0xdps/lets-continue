@@ -30,14 +30,14 @@ jobs:
     steps:
       - name: Require the signing key
         run: '[ -n "${AGENT_SIGNING_KEY}" ] || { echo "AGENT_SIGNING_KEY is not set: the extension installs signed helpers only." >&2; exit 1; }'
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: agent/go.mod
           cache-dependency-path: agent/go.sum
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Work out what to release
@@ -93,7 +93,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the dry run's helpers
         if: ${{ env.DRY_RUN == 'true' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dry-run-${{ env.TAG }}
           path: |
