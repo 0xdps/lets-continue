@@ -1,0 +1,47 @@
+.github/dependabot.yml
+  s_e4871dc638a462::t_67d699c13b75ca 1-25
+.github/workflows/build.yml
+  s_e4871dc638a462::t_7f829ba2a2403f 1-60
+.github/workflows/release-agent.yml
+  s_e4871dc638a462::t_4056cceb490fb5 1-86
+.github/workflows/release-extension.yml
+  s_e4871dc638a462::t_b11223bf233761 1-65
+.gitignore
+  s_e4871dc638a462::t_36b5af0fce6358 4,6-14
+docs/COMPATIBILITY.md
+  s_e4871dc638a462::t_88e54b52d2ab02 1-21
+docs/RELEASING.md
+  s_e4871dc638a462::t_8404609af5736c 1-54
+justfile
+  s_e4871dc638a462::t_f7bb645106523c 1-88
+package.json
+  s_e4871dc638a462::t_6e366f9dd6ff97 1-9
+pnpm-lock.yaml
+  s_e4871dc638a462::t_817910c165c427 1-1926
+pnpm-workspace.yaml
+  s_e4871dc638a462::t_4e8a927946962b 1-2
+scripts/changelog-section.sh
+  s_e4871dc638a462::t_4cd2f6e4cb8284 1-25
+scripts/check-release.sh
+  s_e4871dc638a462::t_24a259de707c14 1-59
+scripts/new-signing-key.mjs
+  s_e4871dc638a462::t_3170ab596d7a29 1-36
+scripts/release-manifest.mjs
+  s_e4871dc638a462::t_ca3b7fdc00bcd7 1-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "efbe42d731f3582c36225bcab212b2c075a06f3b",
+  "prompts": {},
+  "sessions": {
+    "s_e4871dc638a462": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ef60eaae-ba3b-41ac-b091-ef63faec5f02",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
