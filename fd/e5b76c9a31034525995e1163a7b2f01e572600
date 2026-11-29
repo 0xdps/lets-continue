@@ -1,0 +1,26 @@
+extension/LICENSE
+  s_e4871dc638a462::t_58a38131d6e985 1-105
+extension/CHANGELOG.md
+  s_e4871dc638a462::t_09d4dc02e2913e 3
+extension/package.json
+  s_e4871dc638a462::t_58a38131d6e985 8
+  s_e4871dc638a462::t_09d4dc02e2913e 5
+.github/workflows/build.yml
+  s_e4871dc638a462::t_0c03ae45160854 61-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fde5b76c9a31034525995e1163a7b2f01e572600",
+  "prompts": {},
+  "sessions": {
+    "s_e4871dc638a462": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ef60eaae-ba3b-41ac-b091-ef63faec5f02",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
