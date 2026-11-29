@@ -2,10 +2,10 @@
   "name": "letscontinue",
   "displayName": "LetsContinue",
   "description": "Continue your Cursor and VS Code AI chats on your other computers, end-to-end encrypted.",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "private": true,
   "publisher": "letscontinue",
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "icon": "media/icon.png",
   "galleryBanner": {
     "color": "#161827",

@@ -58,3 +58,5 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: for f in scripts/*.sh verify.sh agent/scripts/*.sh; do bash -n "$f"; done
+      - name: The extension ships the repository license
+        run: cmp LICENSE extension/LICENSE
