@@ -8,6 +8,7 @@ import { ChatStore } from "./chats";
 import { openMachines, openMenu, openMore, pickChat } from "./menu";
 import { continueChat, reportFinished } from "./flows/continue";
 import { link, setUp } from "./flows/setup";
+import { HelperUpdates, configureHelper, updateHelper } from "./flows/helper";
 import { pullUpdates } from "./flows/pull";
 import { deleteChat, exportAll, projectRules, recoveryKey, removeFromComputer, revokeMachine, syncNow, unlink } from "./flows/manage";
 
@@ -17,11 +18,16 @@ const WELCOMED = "letscontinue.welcomed";
 export function activate(context: vscode.ExtensionContext): void {
   const config = vscode.workspace.getConfiguration("letscontinue");
   const env = devEnvironment(config);
+  // The helper (lc) is not part of the extension: setting up downloads it from GitHub releases into
+  // ~/.lc/bin, and the extension offers updates (flows/helper.ts).
   const binary = findBinary({ configured: config.get<string>("binaryPath") || undefined, extensionPath: context.extensionPath, lcHome: env.LC_HOME });
-  const lc = binary ? new Lc({ binary, env }) : undefined;
+  const lc = new Lc({ binary: binary.path, env });
+  configureHelper({ env, custom: binary.custom });
 
-  const state = new StateStore(lc);
+  const state = new StateStore(lc, binary.custom);
   const chats = new ChatStore(lc, state);
+  const updates = new HelperUpdates(context, state);
+  const helperUpdate = () => updates.available?.version;
 
   // Finished restores are reported once, by the editor they were for.
   let reporting = false;
@@ -35,12 +41,11 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   });
 
-  // When the extension updates, the helper it ships is newer than the one running in the
-  // background. Reinstalling copies it into ~/.lc/bin and restarts the agent. Once per session.
-  const bundled = Boolean(binary?.startsWith(context.extensionPath));
+  // If the background helper still runs an older lc than the one installed (its restart after an
+  // update failed, say), set up again to restart it. Once per session.
   let updatedAgent = false;
   state.onDidChange(async (s) => {
-    if (!lc || !s || !bundled || updatedAgent || !s.agent.installed || s.agent.version === s.version) return;
+    if (!s || binary.custom || updatedAgent || !s.agent.installed || !s.agent.version || s.agent.version === s.version) return;
     updatedAgent = true;
     try {
       await lc.install();
@@ -53,7 +58,8 @@ export function activate(context: vscode.ExtensionContext): void {
   // Without a sidebar there is no welcome view, so say hello once, the first time it isn't set up.
   let greeted = context.globalState.get<boolean>(WELCOMED, false);
   state.onDidChange(async (s) => {
-    if (greeted || !s || s.agent.installed) return;
+    const notSetUp = s ? !s.agent.installed : state.problem?.code === "not_installed";
+    if (greeted || !notSetUp) return;
     greeted = true;
     await context.globalState.update(WELCOMED, true);
     const pick = await vscode.window.showInformationMessage(
@@ -70,16 +76,23 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     state,
-    new StatusItem(state),
-    command("letscontinue.menu", () => openMenu({ lc, state, chats })),
+    updates,
+    new StatusItem(state, helperUpdate),
+    command("letscontinue.menu", () => openMenu({ lc, state, chats, helperUpdate })),
     command("letscontinue.more", () => openMore(state)),
     command("letscontinue.pull", () => pullUpdates(lc, state)),
-    // Like the source control item: with updates waiting, a click syncs; otherwise it opens the menu.
-    command("letscontinue.statusClick", () =>
-      state.current?.linked && state.current.sync.incoming && !state.current.sync.lastError
-        ? pullUpdates(lc, state)
-        : openMenu({ lc, state, chats }),
-    ),
+    // Like the source control item: with chats waiting, a click syncs; otherwise it opens the menu.
+    // When something needs installing or updating, the item says so and a click does it.
+    command("letscontinue.statusClick", () => {
+      const s = state.current;
+      const code = state.problem?.code;
+      if (code === "not_installed") return setUp(lc, state);
+      if (code === "helper_too_old" || (s?.linked && s.sync.heldForUpdate && !s.sync.lastError)) return updateHelper(state, updates);
+      if (code === "extension_too_old") return showExtension(context.extension.id);
+      return s?.linked && s.sync.incoming && !s.sync.lastError ? pullUpdates(lc, state) : openMenu({ lc, state, chats, helperUpdate });
+    }),
+    command("letscontinue.updateHelper", () => updateHelper(state, updates)),
+    command("letscontinue.updateExtension", () => showExtension(context.extension.id)),
     command("letscontinue.machines", () => openMachines(lc, (d: Device) => revokeMachine(lc, state, d))),
     command("letscontinue.setup", () => setUp(lc, state)),
     command("letscontinue.link", () => link(lc, state)),
@@ -115,6 +128,16 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   state.start();
+  updates.start();
+}
+
+/** Opens this extension's page in the Extensions view, where an available update is offered. */
+async function showExtension(id: string): Promise<void> {
+  try {
+    await vscode.commands.executeCommand("extension.open", id);
+  } catch {
+    await vscode.commands.executeCommand("workbench.extensions.search", `@id:${id}`);
+  }
 }
 
 /** Development overrides for lc's home, sync server and web site. Empty in normal use. */

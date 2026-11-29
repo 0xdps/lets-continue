@@ -81,6 +81,11 @@
         "category": "LetsContinue"
       },
       {
+        "command": "letscontinue.updateHelper",
+        "title": "Update Helper",
+        "category": "LetsContinue"
+      },
+      {
         "command": "letscontinue.link",
         "title": "Link This Machine",
         "category": "LetsContinue"
@@ -133,6 +138,11 @@
       {
         "command": "letscontinue.statusClick",
         "title": "Status",
+        "category": "LetsContinue"
+      },
+      {
+        "command": "letscontinue.updateExtension",
+        "title": "Update Extension",
         "category": "LetsContinue"
       }
     ],
@@ -206,6 +216,14 @@
         {
           "command": "letscontinue.removeFromComputer",
           "when": "letscontinue.installed"
+        },
+        {
+          "command": "letscontinue.updateHelper",
+          "when": "letscontinue.installed"
+        },
+        {
+          "command": "letscontinue.updateExtension",
+          "when": "false"
         }
       ]
     },
@@ -215,7 +233,7 @@
         "letscontinue.binaryPath": {
           "type": "string",
           "default": "",
-          "description": "Path to the lc helper. Leave empty to use the one that comes with the extension.",
+          "description": "Path to an lc helper to use instead of the one LetsContinue installs in ~/.lc/bin. For development; leave empty.",
           "scope": "machine"
         },
         "letscontinue.advanced.home": {

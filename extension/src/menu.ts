@@ -24,13 +24,15 @@ export interface MenuDeps {
   lc: Lc | undefined;
   state: StateStore;
   chats: ChatStore;
+  /** The version of a newer helper that can be installed, if any. */
+  helperUpdate: () => string | undefined;
 }
 
 /**
  * The popup behind the status bar item: recent chats first (type to search all of them), then
  * the few things a person manages. Opens at once with what is known and fills in as it loads.
  */
-export async function openMenu({ state, chats }: MenuDeps): Promise<void> {
+export async function openMenu({ state, chats, helperUpdate }: MenuDeps): Promise<void> {
   const qp = vscode.window.createQuickPick<Item>();
   qp.title = "LetsContinue";
   qp.matchOnDescription = true;
@@ -40,7 +42,7 @@ export async function openMenu({ state, chats }: MenuDeps): Promise<void> {
     const s = state.current;
     const searching = qp.value.trim().length > 0;
     qp.placeholder = s?.agent.installed ? "Search your chats to continue one here" : "LetsContinue isn't set up yet";
-    qp.items = buildItems(s, state, chats, searching);
+    qp.items = buildItems(s, state, chats, searching, helperUpdate());
   };
 
   render();
@@ -68,13 +70,24 @@ export async function openMenu({ state, chats }: MenuDeps): Promise<void> {
   render();
 }
 
-function buildItems(s: State | undefined, state: StateStore, chats: ChatStore, searching: boolean): Item[] {
+function buildItems(s: State | undefined, state: StateStore, chats: ChatStore, searching: boolean, helperUpdate: string | undefined): Item[] {
   const cmd = (id: string, ...args: unknown[]) => () => vscode.commands.executeCommand(id, ...args);
 
   if (state.problem?.code === "not_installed") {
     return [
-      { label: "$(warning) The LetsContinue helper is missing", detail: "Reinstall the extension to restore it.", run: cmd("letscontinue.openDocs") },
+      {
+        label: "$(rocket) Set Up LetsContinue",
+        detail: "Save your AI chats and continue them on your other computers. Installs a small helper from LetsContinue's GitHub releases.",
+        run: cmd("letscontinue.setup"),
+      },
+      { label: "$(info) How it works", run: cmd("letscontinue.openDocs") },
     ];
+  }
+  if (state.problem?.code === "helper_too_old") {
+    return [{ label: "$(arrow-circle-up) Update the LetsContinue helper", detail: state.problem.message, run: cmd("letscontinue.updateHelper") }];
+  }
+  if (state.problem?.code === "extension_too_old") {
+    return [{ label: "$(arrow-circle-up) Update the LetsContinue extension", detail: state.problem.message, run: cmd("letscontinue.updateExtension") }];
   }
   if (!s) return [{ label: "$(loading~spin) Loading…" }];
   if (!s.agent.installed) {
@@ -95,6 +108,20 @@ function buildItems(s: State | undefined, state: StateStore, chats: ChatStore, s
   }
   if (s.linked && s.sync.lastError) {
     items.push({ label: "$(error) Sync failed", detail: s.sync.lastError, run: cmd("letscontinue.syncNow") });
+  }
+  if (s.linked && s.sync.heldForUpdate) {
+    const n = s.sync.heldForUpdate;
+    items.push({
+      label: "$(arrow-circle-up) Update the LetsContinue helper",
+      detail: `${n} ${n === 1 ? "item" : "items"} from your other computers were saved by a newer version. Update to get them.`,
+      run: cmd("letscontinue.updateHelper"),
+    });
+  } else if (helperUpdate) {
+    items.push({
+      label: `$(arrow-circle-up) Update the helper to ${helperUpdate}`,
+      detail: `You have ${s.version}. Installs it from LetsContinue's GitHub releases.`,
+      run: cmd("letscontinue.updateHelper"),
+    });
   }
   if (s.linked && s.sync.incoming) {
     items.push({

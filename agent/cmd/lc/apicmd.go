@@ -4,7 +4,7 @@ package main
 // JSON object to stdout and exits 0, or writes {"error": {...}} and exits 1. "link" is the one
 // exception: it streams one JSON event per line and reads the recovery key from stdin if needed.
 //
-// The shapes here are a contract with apps/extension. Add fields freely; do not rename or remove
+// The shapes here are a contract with extension. Add fields freely; do not rename or remove
 // them without changing the extension in the same commit.
 
 import (
@@ -18,12 +18,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/0xdps/lets-continue/agent/internal/artifact"
 	"github.com/0xdps/lets-continue/agent/internal/cloud"
 	"github.com/0xdps/lets-continue/agent/internal/config"
+	"github.com/0xdps/lets-continue/agent/internal/crypt"
 	"github.com/0xdps/lets-continue/agent/internal/install"
 	"github.com/0xdps/lets-continue/agent/internal/model"
 	"github.com/0xdps/lets-continue/agent/internal/project"
@@ -32,7 +34,8 @@ import (
 	"github.com/0xdps/lets-continue/agent/internal/syncer"
 )
 
-// apiVersion changes when a shape changes incompatibly.
+// apiVersion changes when a shape changes incompatibly, together with API_VERSION in
+// extension/src/compat.ts. Adding a field is not such a change.
 const apiVersion = 1
 
 // apiStdout and apiStdin are variables so tests can capture them.
@@ -145,6 +148,8 @@ func classify(err error) string {
 	switch {
 	case errors.Is(err, cloud.ErrUnauthorized):
 		return "unauthorized"
+	case errors.Is(err, crypt.ErrNewerFormat):
+		return "update_required"
 	case errors.Is(err, restore.ErrEditorRunning):
 		return "editor_running"
 	case errors.Is(err, restore.ErrUnsupported):
@@ -217,6 +222,9 @@ type apiStateOut struct {
 		// names the first few.
 		Incoming      int           `json:"incoming"`
 		IncomingChats []apiIncoming `json:"incomingChats"`
+		// HeldForUpdate counts items another computer saved with a newer LetsContinue. This one
+		// holds them back until it is updated.
+		HeldForUpdate int `json:"heldForUpdate"`
 	} `json:"sync"`
 	Chats struct {
 		Captured      int `json:"captured"`
@@ -271,6 +279,9 @@ func apiState(ctx context.Context) (apiStateOut, error) {
 		}
 	}
 	out.Sync.LastError, _ = st.State(ctx, "last_sync_error")
+	if n, _ := st.State(ctx, stateHeldForUpdate); n != "" {
+		out.Sync.HeldForUpdate, _ = strconv.Atoi(n)
+	}
 	out.Sync.PendingEvents, _ = st.PendingEventCount(ctx)
 	if waiting, err := st.PendingArtifacts(ctx); err == nil {
 		out.Sync.PendingChats = len(waiting)
@@ -474,6 +485,7 @@ func apiSync(ctx context.Context) (any, error) {
 		"eventsUploaded": rep.EventsPushed, "eventsDownloaded": rep.EventsPulled,
 		"chatsUploaded": rep.ArtifactsPushed, "chatsWaiting": rep.ArtifactsWaiting,
 		"chatsInCloud": rep.RemoteChats, "tooLarge": nonNil(rep.ArtifactsTooLarge), "unreadable": rep.BadBatches,
+		"heldForUpdate": rep.NewerFormat,
 	}
 	if err := rep.Err(); err != nil {
 		return nil, err

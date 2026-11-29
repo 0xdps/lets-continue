@@ -6,7 +6,7 @@ LetsContinue saves your AI chats from Cursor and VS Code, encrypts them on your 
 
 ## Get started
 
-1. Click the LetsContinue icon in the status bar, at the bottom right, and choose **Set Up LetsContinue**. This adds a small background helper and editor hooks that save each chat as you work.
+1. Click the LetsContinue icon in the status bar, at the bottom right, and choose **Set Up LetsContinue**. This installs a small background helper (downloaded from LetsContinue's GitHub releases and checked against its signature before it runs) and editor hooks that save each chat as you work.
 2. Choose **Link This Machine**. Your browser opens; sign in and approve the code.
 3. Save the **recovery key** shown on your first computer. You need it to link the others.
 4. Do the same on your other computers. On those, enter the recovery key when asked.

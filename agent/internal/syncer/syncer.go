@@ -30,6 +30,15 @@ const (
 	cursorKey        = "events_cursor"
 )
 
+// Formats of what is sealed inside, next to the envelope version in crypt. Readers accept their
+// own version and hold back anything newer (errNewer) for after an update: another of the
+// person's computers may already run a newer LetsContinue. Bump one only for a change older
+// readers would misread. Adding a field they can ignore is not such a change.
+const (
+	eventsFormat = 1
+	metaFormat   = 1
+)
+
 // Engine runs sync for one linked machine.
 type Engine struct {
 	Store        *store.Store
@@ -60,7 +69,12 @@ type Report struct {
 	// ArtifactsCovered counts chats not uploaded because the cloud already has that version.
 	ArtifactsCovered int
 	BadBatches       int
-	Errors           []error
+	// NewerFormat counts items another computer saved with a newer LetsContinue. They are held
+	// back, not dropped, and come in once this computer is updated.
+	NewerFormat int
+	// Pulled is set when the run looked at what other machines sent, so NewerFormat is current.
+	Pulled bool
+	Errors []error
 }
 
 func (r *Report) fail(err error) { r.Errors = append(r.Errors, err) }
@@ -111,6 +125,18 @@ type eventPayload struct {
 
 func eventAAD(chatKey, batchID string) []byte { return []byte("events|" + chatKey + "|" + batchID) }
 
+// formatOf reads only the "v" of a sealed JSON payload, so a newer payload whose other fields this
+// build cannot decode is still recognised as newer. It returns 0 if there is none.
+func formatOf(raw []byte) int {
+	var head struct {
+		V int `json:"v"`
+	}
+	if json.Unmarshal(raw, &head) != nil {
+		return 0
+	}
+	return head.V
+}
+
 func gzipBytes(b []byte) ([]byte, error) {
 	var buf bytes.Buffer
 	zw := gzip.NewWriter(&buf)
@@ -157,7 +183,7 @@ func (e *Engine) PushEvents(ctx context.Context, rep *Report) error {
 }
 
 func (e *Engine) pushBatch(ctx context.Context, b store.EventBatch) error {
-	raw, err := json.Marshal(eventPayload{V: 1, Batch: b})
+	raw, err := json.Marshal(eventPayload{V: eventsFormat, Batch: b})
 	if err != nil {
 		return err
 	}
@@ -182,8 +208,10 @@ func (e *Engine) pushBatch(ctx context.Context, b store.EventBatch) error {
 }
 
 // PullEvents imports other machines' events. The cursor advances only past batches that were
-// imported or skipped as unreadable, never past one that failed to download.
+// imported or skipped as unreadable, never past one that failed to download, and not past one
+// from a newer LetsContinue: that one and everything after it wait for this computer's update.
 func (e *Engine) PullEvents(ctx context.Context, rep *Report) error {
+	rep.Pulled = true
 	cursorText, err := e.Store.State(ctx, cursorKey)
 	if err != nil {
 		return err
@@ -206,6 +234,10 @@ func (e *Engine) PullEvents(ctx context.Context, rep *Report) error {
 				switch {
 				case err == nil:
 					rep.EventsPulled += n
+				case errors.Is(err, errNewer):
+					rep.NewerFormat++
+					e.logf("holding back batch %s and later ones: %v", item.BatchID[:12], err)
+					return nil
 				case errors.Is(err, errUnreadable):
 					rep.BadBatches++
 					e.logf("skipping unreadable batch %s: %v", item.BatchID[:12], err)
@@ -223,12 +255,19 @@ func (e *Engine) PullEvents(ctx context.Context, rep *Report) error {
 
 var errUnreadable = errors.New("unreadable")
 
+// errNewer marks data from a newer LetsContinue. It is the same as crypt.ErrNewerFormat, so callers
+// that only see the crypt error classify it the same way.
+var errNewer = crypt.ErrNewerFormat
+
 func (e *Engine) pullBatch(ctx context.Context, item cloud.EventBatch) (int, error) {
 	sealed, err := e.Client.GetEvents(ctx, item.BatchID)
 	if err != nil {
 		return 0, err
 	}
 	zipped, err := e.Key.Open(sealed, eventAAD(item.ChatKey, item.BatchID))
+	if errors.Is(err, crypt.ErrNewerFormat) {
+		return 0, errNewer
+	}
 	if err != nil {
 		return 0, fmt.Errorf("%w: %v", errUnreadable, err)
 	}
@@ -236,8 +275,11 @@ func (e *Engine) pullBatch(ctx context.Context, item cloud.EventBatch) (int, err
 	if err != nil {
 		return 0, fmt.Errorf("%w: %v", errUnreadable, err)
 	}
+	if v := formatOf(raw); v > eventsFormat {
+		return 0, fmt.Errorf("%w (event format %d)", errNewer, v)
+	}
 	var p eventPayload
-	if err := json.Unmarshal(raw, &p); err != nil || p.V != 1 || p.Batch.Session.ID == "" {
+	if err := json.Unmarshal(raw, &p); err != nil || p.V != eventsFormat || p.Batch.Session.ID == "" {
 		return 0, fmt.Errorf("%w: unrecognised batch", errUnreadable)
 	}
 	return e.Store.ImportRemote(ctx, p.Batch)
@@ -247,6 +289,8 @@ func (e *Engine) pullBatch(ctx context.Context, item cloud.EventBatch) (int, err
 
 // Meta is what the server cannot see: it is sealed together with a chat's upload.
 type Meta struct {
+	// V is the meta format (metaFormat).
+	V             int    `json:"v"`
 	Editor        string `json:"editor"`
 	NativeID      string `json:"nativeId"`
 	FormatVersion string `json:"formatVersion"`
@@ -373,7 +417,7 @@ func (e *Engine) pushArtifact(ctx context.Context, row store.ArtifactRow, size i
 		return err
 	}
 	meta, err := json.Marshal(Meta{
-		Editor: row.Editor, NativeID: row.NativeID, FormatVersion: row.FormatVersion, Title: row.Title, Workspace: row.Workspace,
+		V: metaFormat, Editor: row.Editor, NativeID: row.NativeID, FormatVersion: row.FormatVersion, Title: row.Title, Workspace: row.Workspace,
 		ProjectID: row.ProjectID, ProjectName: row.ProjectName, Checksum: row.Checksum, OriginDevice: e.DeviceID,
 		Conversation: ver.Conversation, Version: ver.Version, Author: ver.Author, History: ver.History, ActivityAt: row.SourceUpdatedAt.UTC(),
 	})
@@ -392,6 +436,7 @@ func (e *Engine) pushArtifact(ctx context.Context, row store.ArtifactRow, size i
 
 // PullArtifacts refreshes the list of chats the server holds. Payloads are fetched only when asked for.
 func (e *Engine) PullArtifacts(ctx context.Context, rep *Report) error {
+	rep.Pulled = true
 	list, err := e.Client.ListArtifacts(ctx)
 	if err != nil {
 		return err
@@ -410,13 +455,23 @@ func (e *Engine) PullArtifacts(ctx context.Context, rep *Report) error {
 			continue
 		}
 		plain, err := e.Key.Open(sealed, metaAAD(item.ChatKey, item.UploadID))
+		if errors.Is(err, crypt.ErrNewerFormat) {
+			rep.NewerFormat++
+			e.logf("holding back chat %s: %v", item.ChatKey[:8], err)
+			continue
+		}
 		if err != nil {
 			rep.BadBatches++
 			e.logf("skipping chat %s: %v", item.ChatKey[:8], err)
 			continue
 		}
+		if v := formatOf(plain); v > metaFormat {
+			rep.NewerFormat++
+			e.logf("holding back chat %s: saved with chat format %d by a newer LetsContinue", item.ChatKey[:8], v)
+			continue
+		}
 		var m Meta
-		if json.Unmarshal(plain, &m) != nil || m.Editor == "" || m.NativeID == "" || m.Checksum == "" {
+		if json.Unmarshal(plain, &m) != nil || m.V != metaFormat || m.Editor == "" || m.NativeID == "" || m.Checksum == "" {
 			rep.BadBatches++
 			continue
 		}

@@ -5,6 +5,8 @@ import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import type { ContinueResult, Chat, Device, Incoming, LinkEvent, Policy, PullResult, RestoreRequest, State, SyncResult } from "./contract";
 
+const NOT_INSTALLED = "The LetsContinue helper isn't installed on this computer yet. Choose Set Up LetsContinue.";
+
 export class LcError extends Error {
   readonly code: string;
   constructor(code: string, message: string) {
@@ -40,6 +42,11 @@ export class Lc {
     this.opts = opts;
   }
 
+  /** The lc this runs. */
+  get binary(): string {
+    return this.opts.binary;
+  }
+
   private spawn(args: string[]): ChildProcess {
     return spawn(this.opts.binary, ["api", ...args], {
       env: { ...process.env, ...this.opts.env },
@@ -68,7 +75,7 @@ export class Lc {
       }, timeoutMs);
       child.on("error", (e: NodeJS.ErrnoException) => {
         clearTimeout(timer);
-        reject(new LcError(e.code === "ENOENT" ? "not_installed" : "failed", `LetsContinue could not start: ${e.message}`));
+        reject(e.code === "ENOENT" ? new LcError("not_installed", NOT_INSTALLED) : new LcError("failed", `LetsContinue could not start: ${e.message}`));
       });
       child.on("close", (code) => {
         clearTimeout(timer);
@@ -173,7 +180,9 @@ export class Lc {
           }
         }
       });
-      child.on("error", (e) => done(() => reject(new LcError("not_installed", e.message))));
+      child.on("error", (e: NodeJS.ErrnoException) =>
+        done(() => reject(e.code === "ENOENT" ? new LcError("not_installed", NOT_INSTALLED) : new LcError("failed", e.message))),
+      );
       child.on("close", () =>
         done(() =>
           reject(cancelled ? new LcError("cancelled", "Linking was cancelled") : new LcError("failed", "Linking stopped unexpectedly")),

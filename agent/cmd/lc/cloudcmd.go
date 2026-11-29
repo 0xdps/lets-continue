@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -233,6 +234,11 @@ func settleKey(ctx context.Context, home string, client *cloud.Client, me cloud.
 	if me.KeyCheck != nil {
 		if check, err = base64.StdEncoding.DecodeString(*me.KeyCheck); err != nil {
 			return crypt.Key{}, false, errors.New("the server's key check is damaged")
+		}
+		// A newer LetsContinue set up this account's key. Without this, the right recovery key
+		// would be refused as wrong.
+		if crypt.IsNewerFormat(check) {
+			return crypt.Key{}, false, fmt.Errorf("your account was set up by a newer version of LetsContinue (%w)", crypt.ErrNewerFormat)
 		}
 	}
 	switch {
@@ -531,6 +537,9 @@ func downloadAll(ctx context.Context, l *linkedEnv) {
 }
 
 func recordSync(ctx context.Context, st *store.Store, rep syncer.Report) {
+	if rep.Pulled {
+		_ = st.SetState(ctx, stateHeldForUpdate, strconv.Itoa(rep.NewerFormat))
+	}
 	if err := rep.Err(); err != nil {
 		_ = st.SetState(ctx, "last_sync_error", err.Error())
 		return
@@ -554,6 +563,9 @@ func printReport(rep syncer.Report, mode string) {
 	}
 	if rep.BadBatches > 0 {
 		fmt.Printf("unreadable: %d items could not be decrypted (wrong key, or altered on the server)\n", rep.BadBatches)
+	}
+	if rep.NewerFormat > 0 {
+		fmt.Printf("held back:  %d items were saved by a newer LetsContinue on another computer. Update LetsContinue here to get them.\n", rep.NewerFormat)
 	}
 	for _, err := range rep.Errors {
 		fmt.Fprintf(os.Stderr, "error:      %v\n", err)

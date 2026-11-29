@@ -9,3 +9,4 @@ First early-access release.
 - Continue a chat from any of your computers in the editor's own chat list.
 - Choose per project what syncs, stays local or isn't saved.
 - Manage linked computers, show the recovery key, export all chats.
+- Installs its helper from LetsContinue's GitHub releases, verified against a signature, and offers helper updates when they come out.

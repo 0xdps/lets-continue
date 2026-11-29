@@ -5,5 +5,5 @@ test/**
 scripts/**
 tsconfig.json
 **/*.map
-bin/lc
+bin/**
 media/status-icon.svg

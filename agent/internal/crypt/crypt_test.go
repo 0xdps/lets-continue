@@ -42,6 +42,39 @@ func TestSealOpenRoundTripAndBinding(t *testing.T) {
 	}
 }
 
+func TestEnvelopeVersion(t *testing.T) {
+	k, _ := NewKey()
+	sealed, err := k.Seal([]byte("hello"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(sealed[:3]) != "LC\x01" || IsNewerFormat(sealed) {
+		t.Fatalf("a new blob must start with LC and the current envelope byte, got %q", sealed[:3])
+	}
+	with := func(v byte) []byte { return append([]byte{'L', 'C', v}, sealed[3:]...) }
+
+	newer := with(envelopeLatest + 1)
+	if !IsNewerFormat(newer) {
+		t.Error("a higher envelope byte must count as newer")
+	}
+	if _, err := k.Open(newer, nil); !errors.Is(err, ErrNewerFormat) {
+		t.Errorf("a blob from a newer version must say so, got %v", err)
+	}
+
+	if _, err := k.Open(with(0), nil); !errors.Is(err, ErrOpen) {
+		t.Errorf("an envelope byte of 0 is damage, not a newer version: %v", err)
+	}
+	// Damaged or foreign data is never mistaken for a newer version, whatever its first bytes.
+	for _, junk := range [][]byte{nil, []byte("L"), []byte("short"), []byte("\xff\xff\xff and more"), sealed[3:]} {
+		if IsNewerFormat(junk) {
+			t.Errorf("%q counted as a newer format", junk)
+		}
+		if _, err := k.Open(junk, nil); !errors.Is(err, ErrOpen) {
+			t.Errorf("%q: got %v, want ErrOpen", junk, err)
+		}
+	}
+}
+
 func TestChatKeyIsStableKeyedAndOpaque(t *testing.T) {
 	k, _ := NewKey()
 	other, _ := NewKey()

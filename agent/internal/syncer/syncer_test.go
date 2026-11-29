@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -523,5 +524,86 @@ func TestTwoCopiesOfOneVersionKeepExactlyOne(t *testing.T) {
 	// The author's copy is always the one kept.
 	if !coveredBy(v, "dev_a", copyFrom("dev_x")) || coveredBy(v, "dev_x", copyFrom("dev_a")) {
 		t.Fatal("the author's copy must be kept")
+	}
+}
+
+// A computer that runs an older LetsContinue must hold back what a newer one saved, say so, and
+// pick it up once updated: never drop it as unreadable or skip past it.
+func TestDataFromANewerVersionIsHeldBackNotDropped(t *testing.T) {
+	f := newFake()
+	srv := f.serve(t)
+	key := mustKey(t)
+	a, b := newMachine(t, srv, key, "dev_a"), newMachine(t, srv, key, "dev_b")
+	ctx := context.Background()
+
+	// Events: the first batch was written in a newer event format, the second in today's.
+	a.addEvents(t, "c1", model.UploadEligible, "one")
+	runOK(t, a)
+	a.addEvents(t, "c2", model.UploadEligible, "two")
+	runOK(t, a)
+	first := f.batches[0]
+	original := f.batchData[first.id]
+	raw, _ := json.Marshal(map[string]any{"v": eventsFormat + 1, "batch": map[string]any{"shape": "unknown to this build"}})
+	zipped, _ := gzipBytes(raw)
+	newer, err := key.Seal(zipped, eventAAD(first.chatK, first.id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	f.batchData[first.id] = newer
+	f.mu.Unlock()
+
+	rep := runOK(t, b)
+	if !rep.Pulled || rep.NewerFormat != 1 || rep.EventsPulled != 0 || rep.BadBatches != 0 {
+		t.Fatalf("a newer batch must hold back it and everything after it: %+v", rep)
+	}
+	if again := runOK(t, b); again.NewerFormat != 1 || again.EventsPulled != 0 {
+		t.Fatalf("it must stay held back, not skipped: %+v", again)
+	}
+	// "Updating" this computer is modelled by the batch becoming readable to it.
+	f.mu.Lock()
+	f.batchData[first.id] = original
+	f.mu.Unlock()
+	if rep := runOK(t, b); rep.EventsPulled != 2 || rep.NewerFormat != 0 {
+		t.Fatalf("after the update both batches must come in: %+v", rep)
+	}
+
+	// Chats: one with a newer meta format, one with a newer envelope.
+	a.addArtifact(t, "native-new-meta", "From the future", []byte("x"), time.Now().Add(-time.Hour))
+	a.addArtifact(t, "native-new-envelope", "Also from the future", []byte("y"), time.Now().Add(-time.Hour))
+	a.addArtifact(t, "native-today", "Today", []byte("z"), time.Now().Add(-time.Hour))
+	runOK(t, a)
+	f.mu.Lock()
+	for chatKey, art := range f.artifacts {
+		sealed, _ := base64.StdEncoding.DecodeString(art.Meta)
+		plain, err := key.Open(sealed, metaAAD(chatKey, art.UploadID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		json.Unmarshal(plain, &m)
+		switch m["nativeId"] {
+		case "native-new-meta":
+			m["v"] = metaFormat + 1
+			m["history"] = "a shape this build cannot decode"
+			plain, _ = json.Marshal(m)
+			sealed, _ = key.Seal(plain, metaAAD(chatKey, art.UploadID))
+		case "native-new-envelope":
+			sealed[2]++ // "LC" then the envelope version
+		default:
+			continue
+		}
+		art.Meta = base64.StdEncoding.EncodeToString(sealed)
+		f.artifacts[chatKey] = art
+	}
+	f.mu.Unlock()
+
+	rep = runOK(t, b)
+	if rep.NewerFormat != 2 || rep.RemoteChats != 1 || rep.BadBatches != 0 {
+		t.Fatalf("newer chats must be held back and counted, today's listed: %+v", rep)
+	}
+	remote, _ := b.st.RemoteArtifacts(ctx)
+	if len(remote) != 1 || remote[0].NativeID != "native-today" {
+		t.Errorf("only today's chat may be offered: %+v", remote)
 	}
 }

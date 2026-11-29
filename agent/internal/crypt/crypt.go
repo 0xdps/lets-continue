@@ -3,6 +3,11 @@
 // One random 32-byte account key protects all of a user's data. Sub-keys are derived per purpose
 // so a key used for one thing is never used for another. Sealed blobs are XChaCha20-Poly1305
 // with a random nonce; associated data ties a blob to its purpose and position.
+//
+// Every sealed blob starts with "LC" and one byte naming its envelope format, so a blob written by a newer
+// LetsContinue is recognised as such (ErrNewerFormat) instead of looking like damaged data. Your
+// computers can run different versions for a while; the older one must hold such data back and
+// ask to be updated, never treat it as unreadable.
 package crypt
 
 import (
@@ -28,6 +33,28 @@ var ErrBadRecoveryKey = errors.New("that is not a valid recovery key")
 // ErrOpen means a blob did not authenticate: wrong key, or it was altered or moved.
 var ErrOpen = errors.New("could not decrypt: wrong key, or the data was altered")
 
+// ErrNewerFormat means a blob was sealed by a newer version of LetsContinue than this one.
+var ErrNewerFormat = errors.New("saved by a newer version of LetsContinue: update LetsContinue on this computer")
+
+// Envelope formats. A new one gets the next number and keeps the old ones readable.
+const (
+	// envelopeV1: "LC", the version byte, a 24-byte random nonce, then XChaCha20-Poly1305
+	// ciphertext under the "data/v1" sub-key.
+	envelopeV1 byte = 1
+	// envelopeLatest is what Seal writes and the newest one Open understands.
+	envelopeLatest = envelopeV1
+)
+
+// magic starts every sealed blob. Without it, damaged data would often look like a newer format.
+const magic = "LC"
+
+const headerSize = len(magic) + 1
+
+// IsNewerFormat reports whether a sealed blob uses an envelope newer than this build knows.
+func IsNewerFormat(sealed []byte) bool {
+	return len(sealed) >= headerSize && string(sealed[:len(magic)]) == magic && sealed[len(magic)] > envelopeLatest
+}
+
 // Key is the account key.
 type Key [KeySize]byte
 
@@ -52,23 +79,38 @@ func (k Key) Seal(plaintext, aad []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	nonce := make([]byte, aead.NonceSize(), aead.NonceSize()+len(plaintext)+aead.Overhead())
+	out := make([]byte, headerSize+aead.NonceSize(), headerSize+aead.NonceSize()+len(plaintext)+aead.Overhead())
+	copy(out, magic)
+	out[len(magic)] = envelopeV1
+	nonce := out[headerSize:]
 	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
 		return nil, err
 	}
-	return aead.Seal(nonce, nonce, plaintext, aad), nil
+	return aead.Seal(out, nonce, plaintext, aad), nil
 }
 
-// Open reverses Seal.
+// Open reverses Seal. It returns ErrNewerFormat for a blob from a newer LetsContinue and ErrOpen
+// for anything that does not authenticate.
 func (k Key) Open(sealed, aad []byte) ([]byte, error) {
+	if len(sealed) < headerSize || string(sealed[:len(magic)]) != magic {
+		return nil, ErrOpen
+	}
+	switch v := sealed[len(magic)]; {
+	case v == envelopeV1:
+	case v > envelopeLatest:
+		return nil, ErrNewerFormat
+	default:
+		return nil, ErrOpen
+	}
 	aead, err := chacha20poly1305.NewX(k.derive("data/v1"))
 	if err != nil {
 		return nil, err
 	}
-	if len(sealed) < aead.NonceSize()+aead.Overhead() {
+	body := sealed[headerSize:]
+	if len(body) < aead.NonceSize()+aead.Overhead() {
 		return nil, ErrOpen
 	}
-	plain, err := aead.Open(nil, sealed[:aead.NonceSize()], sealed[aead.NonceSize():], aad)
+	plain, err := aead.Open(nil, body[:aead.NonceSize()], body[aead.NonceSize():], aad)
 	if err != nil {
 		return nil, ErrOpen
 	}

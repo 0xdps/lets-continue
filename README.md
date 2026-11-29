@@ -60,13 +60,13 @@ You can also open one specific chat: click the icon, type to search, pick it.
 - **Only your computers hold the key.** It's made on your first computer and never sent to us. Lose the recovery key and every linked computer, and your synced chats can't be read by anyone, including us.
 - **You decide what leaves.** Per project, choose to sync, keep on this computer only, or not save at all. The rule follows the project's git remote, so a work repository keeps its rule on any laptop.
 - **Secrets are held back.** Chats that look like they contain keys or tokens stay on the computer.
-- **No tracking.** The extension makes no network requests of its own, and the website sets only the cookies needed to sign you in.
+- **No tracking.** The extension's only requests go to GitHub, to install and update the helper. The website sets only the cookies needed to sign you in.
 
 More detail, including what the server stores and for how long: [letscontinue.app/security](https://letscontinue.app/security).
 
 ## Don't take our word for it
 
-This repository is the code that runs on your computer: the extension, and the `lc` helper it ships, which reads your chats, encrypts them, syncs them and writes them back. You can read it, and you can check that the helper in your editor was built from it:
+This repository is the code that runs on your computer: the extension, and the `lc` helper it installs, which reads your chats, encrypts them, syncs them and writes them back. You can read it, and you can check that the helper in your editor was built from it:
 
 ```bash
 git clone https://github.com/0xdps/lets-continue.git

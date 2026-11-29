@@ -1,6 +1,5 @@
-// Shapes returned by "lc api". They mirror apps/agent/cmd/lc/apicmd.go; change both together.
-
-export const API_VERSION = 1;
+// Shapes returned by "lc api". They mirror agent/cmd/lc/apicmd.go; change both together.
+// The version of these shapes is API_VERSION in compat.ts.
 
 export interface RestoreRequest {
   id: string;
@@ -37,6 +36,11 @@ export interface State {
     incoming: number;
     /** The first few of them. */
     incomingChats: Incoming[];
+    /**
+     * Items another computer saved with a newer LetsContinue. This one holds them back until it is
+     * updated. Absent from helpers older than this field.
+     */
+    heldForUpdate?: number;
   };
   chats: { captured: number; blockedSecret: number; localOnly: number; unsupported: number };
   restores: RestoreRequest[];

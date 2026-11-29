@@ -3,22 +3,22 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 /**
- * Where to find lc, in order: an explicit setting, the copy shipped inside the extension, then the
- * copy "lc install" put in ~/.lc/bin. PATH is not searched: other tools are called lc too.
+ * Which lc to run, in order: the letscontinue.binaryPath setting, a development copy in the
+ * extension's bin/ (never part of a published package), then the helper LetsContinue installs in
+ * ~/.lc/bin. The last is returned even when it isn't there yet: setting up installs it. PATH is
+ * not searched: other tools are called lc too.
+ *
+ * custom is true when lc is not the installed helper, so the extension doesn't offer to update it.
  */
-export function findBinary(opts: { configured?: string; extensionPath: string; lcHome?: string }): string | undefined {
-  const candidates = [
-    opts.configured,
-    join(opts.extensionPath, "bin", `${process.platform}-${process.arch}`, "lc"),
-    join(opts.extensionPath, "bin", "lc"),
-    join(opts.lcHome || join(homedir(), ".lc"), "bin", "lc"),
-  ];
-  const found = candidates.find((p): p is string => Boolean(p) && existsSync(p as string));
-  if (found) ensureExecutable(found);
-  return found;
+export function findBinary(opts: { configured?: string; extensionPath: string; lcHome?: string }): { path: string; custom: boolean } {
+  const installed = join(opts.lcHome || join(homedir(), ".lc"), "bin", "lc");
+  const dev = join(opts.extensionPath, "bin", "lc");
+  const pick = opts.configured ? opts.configured : existsSync(dev) ? dev : installed;
+  if (existsSync(pick)) ensureExecutable(pick);
+  return { path: pick, custom: pick !== installed };
 }
 
-/** Some tools unpack extensions without the executable bit. Restore it rather than fail later. */
+/** Some tools unpack files without the executable bit. Restore it rather than fail later. */
 function ensureExecutable(path: string): void {
   try {
     accessSync(path, constants.X_OK);

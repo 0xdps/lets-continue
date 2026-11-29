@@ -244,6 +244,8 @@ func runServe() int {
 const (
 	stateAgentSeen    = "agent_seen_at"
 	stateAgentVersion = "agent_version"
+	// stateHeldForUpdate counts items from a newer LetsContinue that this one held back.
+	stateHeldForUpdate = "sync_held_for_update"
 )
 
 // processRestores applies queued restores whose editor has closed, then reopens the editor.
@@ -542,6 +544,9 @@ func printSyncStatus(ctx context.Context, home string, st *store.Store) {
 	if msg, _ := st.State(ctx, "last_sync_error"); msg != "" {
 		fmt.Printf("                last error: %s\n", msg)
 	}
+	if n, _ := st.State(ctx, stateHeldForUpdate); n != "" && n != "0" {
+		fmt.Printf("                %s items held back: saved by a newer LetsContinue. Update LetsContinue here.\n", n)
+	}
 }
 
 func runStatus() int {
@@ -769,6 +774,11 @@ func installHere(withAgent bool) (locs install.Locations, agentErr error, err er
 		return locs, nil, err
 	}
 	if locs, err = install.Install(home, exe, withAgent); err != nil {
+		return locs, nil, err
+	}
+	// The version next to the binary tells verify.sh which release to rebuild it from, without
+	// running the helper it is checking.
+	if err := os.WriteFile(filepath.Join(home, "bin", "VERSION"), []byte(version+"\n"), 0o644); err != nil {
 		return locs, nil, err
 	}
 	if withAgent && locs.LaunchAgent != "" {

@@ -1,45 +1,44 @@
 #!/usr/bin/env bash
-# Checks that the lc helper inside your installed LetsContinue extension was built from this source.
-# See VERIFY.md. Needs git and Go; reads your extension, changes nothing outside a temp folder.
+# Checks that the LetsContinue helper installed on this Mac (~/.lc/bin/lc) was built from this
+# source. See VERIFY.md. Needs git and Go; reads the helper, changes nothing outside a temp folder.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-installed=""
-for root in "$HOME/.cursor/extensions" "$HOME/.vscode/extensions" "$HOME/.vscode-insiders/extensions"; do
-  for candidate in "$root"/letscontinue.letscontinue-*/bin/darwin-*/lc; do
-    [ -f "$candidate" ] || continue
-    if [ -z "$installed" ] || [ "$candidate" -nt "$installed" ]; then installed="$candidate"; fi
-  done
-done
-if [ -z "$installed" ]; then
-  echo "LetsContinue isn't installed in Cursor, VS Code or VS Code Insiders." >&2
+lc_home="${LC_HOME:-$HOME/.lc}"
+installed="$lc_home/bin/lc"
+if [ ! -f "$installed" ]; then
+  echo "The LetsContinue helper isn't installed (no ${installed/#$HOME/~}). Set up LetsContinue in Cursor or VS Code first." >&2
   exit 1
 fi
 
-# The version comes from the extension's folder name. The helper itself is never run: it's what is
-# being checked.
-version="$(basename "$(dirname "$(dirname "$(dirname "$installed")")")")"
-version="${version#letscontinue.letscontinue-}"
-version="${version%-darwin-*}"
-case "$installed" in
-  */darwin-arm64/lc) arch=arm64 ;;
-  */darwin-x64/lc) arch=amd64 ;;
-  *) echo "Unexpected helper path: $installed" >&2; exit 1 ;;
+# The helper is never run: it's what is being checked. Setting up writes its version next to it
+# (VERSION); if that were wrong, the rebuild below would simply differ.
+version_file="$lc_home/bin/VERSION"
+if [ ! -f "$version_file" ]; then
+  echo "${version_file/#$HOME/~} is missing, so the helper can't be matched to a release. Update the helper and try again." >&2
+  exit 1
+fi
+version="$(tr -d '[:space:]' < "$version_file")"
+case "$(file -b "$installed")" in
+  *arm64*) arch=arm64 ;;
+  *x86_64*) arch=amd64 ;;
+  *) echo "${installed/#$HOME/~} is not a Mac helper binary." >&2; exit 1 ;;
 esac
+tag="agent/v$version"
 echo "Installed: ${installed/#$HOME/~}"
-echo "Version:   $version ($arch)"
+echo "Helper:    $version ($arch)"
 
 git -C "$here" fetch --quiet --tags origin 2>/dev/null || true
-if ! git -C "$here" rev-parse --quiet --verify "refs/tags/v$version" >/dev/null; then
-  echo "This repository has no release v$version, so that helper can't be checked against it." >&2
-  echo "Every published LetsContinue version has a matching tag here; if yours doesn't, please report it: see SECURITY.md." >&2
+if ! git -C "$here" rev-parse --quiet --verify "refs/tags/$tag" >/dev/null; then
+  echo "This repository has no release $tag, so that helper can't be checked against it." >&2
+  echo "Every published helper has a matching tag here; if yours doesn't, please report it: see SECURITY.md." >&2
   exit 1
 fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-echo "Building from tag v$version..."
-git -C "$here" worktree add --detach --quiet "$work/src" "v$version"
+echo "Building from tag $tag..."
+git -C "$here" worktree add --detach --quiet "$work/src" "$tag"
 trap 'git -C "$here" worktree remove --force "$work/src" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 "$work/src/agent/scripts/build-lc.sh" "$arch" "$version" "$work/rebuilt"
 

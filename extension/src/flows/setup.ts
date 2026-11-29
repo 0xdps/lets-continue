@@ -1,14 +1,19 @@
 import * as vscode from "vscode";
 import { Lc, LcError } from "../lc";
 import type { StateStore } from "../state";
+import { downloadAndInstall, helperMessage } from "./helper";
 
 export async function setUp(lc: Lc | undefined, state: StateStore): Promise<void> {
   if (!lc) return missingHelper();
   try {
+    await state.refresh();
+    // The first time, the helper itself is downloaded from GitHub and installed; after that,
+    // setting up again just runs it.
     const res = await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: "Setting up LetsContinue…" },
-      () => lc.install(),
+      (progress) => (state.problem?.code === "not_installed" ? downloadAndInstall(progress) : lc.install()),
     );
+    if (!res) return;
     await state.refresh();
     if (!res.agentRunning) {
       void vscode.window.showErrorMessage(
@@ -17,7 +22,7 @@ export async function setUp(lc: Lc | undefined, state: StateStore): Promise<void
       return;
     }
   } catch (err) {
-    void vscode.window.showErrorMessage(`LetsContinue couldn't be set up: ${message(err)}`);
+    void vscode.window.showErrorMessage(`LetsContinue couldn't be set up: ${helperMessage(err)}`);
     return;
   }
   if (!state.current?.linked) {
@@ -99,7 +104,7 @@ export async function showRecoveryKey(key: string, firstTime: boolean): Promise<
 
 export function missingHelper(): void {
   void vscode.window.showErrorMessage(
-    "The LetsContinue helper is missing from this installation. Reinstall the LetsContinue extension, or set “letscontinue.binaryPath” in settings.",
+    "The LetsContinue helper isn't installed on this computer yet. Choose Set Up LetsContinue in the status bar.",
   );
 }
 
