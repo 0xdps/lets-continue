@@ -109,7 +109,7 @@ jobs:
         run: |
           # Only a helper release is the repository's "latest": the extension downloads from there.
           gh release create "${TAG}" dist/lc-darwin-arm64 dist/lc-darwin-x64 dist/lc-release.json dist/lc-release.json.sig dist/checksums.txt \
-            --title "Helper ${TAG#va-}" --notes-file dist/notes.md --verify-tag --latest
+            --title "LetsContinue Agent ${TAG#va-}" --notes-file dist/notes.md --verify-tag --latest
       - name: Check what the extension will download
         if: ${{ env.DRY_RUN == 'false' }}
         run: |
