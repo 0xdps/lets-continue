@@ -1,0 +1,81 @@
+README.md
+  s_e4871dc638a462::t_6a05656b9b4fbf 63,69
+VERIFY.md
+  s_e4871dc638a462::t_1ee969dc20228b 1,3,5,7-19,29,32-36,40,42-43,45,48,50,52,56-57,65-72
+agent/CHANGELOG.md
+  s_e4871dc638a462::t_33d3484b74b589 1-15
+agent/VERSION
+  s_e4871dc638a462::t_d9d980474017b4 1
+agent/cmd/lc/apicmd.go
+  s_e4871dc638a462::t_21edb710bb12dc 7,21,28,37-38,151-152,225-227,282-284,488
+agent/cmd/lc/cloudcmd.go
+  s_e4871dc638a462::t_4086f67dd8f5ec 15,238-242,540-542,567-569
+agent/cmd/lc/main.go
+  s_e4871dc638a462::t_dbec3a4169c692 247-248,547-549,779-783
+agent/cmd/lc/settlekey_test.go
+  s_e4871dc638a462::t_e3ee3221847312 1-30
+agent/internal/crypt/crypt.go
+  s_e4871dc638a462::t_d22f3895f925ff 6-10,36-57,82-85,89,92-93,95-104,109-110,113
+agent/internal/crypt/crypt_test.go
+  s_e4871dc638a462::t_30e2c97ef74a9a 45-77
+agent/internal/syncer/syncer.go
+  s_e4871dc638a462::t_6c5f61d4a6cf47 33-41,72-77,128-139,186,211-212,214,237-240,258-261,268-270,278-280,282,292-293,420,439,458-462,468-472,474
+agent/internal/syncer/syncer_test.go
+  s_e4871dc638a462::t_e7ee73c0815037 7,529-609
+extension/.vscodeignore
+  s_e4871dc638a462::t_d345d1c0a69219 8
+extension/CHANGELOG.md
+  s_e4871dc638a462::t_ea7d760d47fbf3 12
+extension/README.md
+  s_e4871dc638a462::t_bcccb98c2309e4 9
+extension/package.json
+  s_e4871dc638a462::t_9219445b87daeb 83-87,142-146,219-226,236
+extension/scripts/package.mjs
+  s_e4871dc638a462::t_ba6b961ab8fd24 1,3,6-8,10,18-19,23-25
+extension/src/binary.ts
+  s_e4871dc638a462::t_877b9b0bd42d58 6-11,13-18,21
+extension/src/compat.ts
+  s_e4871dc638a462::t_126d1ae53d56a2 1-63
+extension/src/contract.ts
+  s_e4871dc638a462::t_3d65ddb97ae229 1-2,39-43
+extension/src/extension.ts
+  s_e4871dc638a462::t_679def882da666 11,21-22,24-25,27,29-30,44-45,48,61-62,79-81,84-95,131-140
+extension/src/flows/helper.ts
+  s_e4871dc638a462::t_939054d531bacd 1-181
+extension/src/flows/setup.ts
+  s_e4871dc638a462::t_542e192de54191 4,9-11,14,16,25,107
+extension/src/helper.ts
+  s_e4871dc638a462::t_50f404e77eb4cb 1-116
+extension/src/lc.ts
+  s_e4871dc638a462::t_7bc1731ad1f27e 8-9,45-49,78,183-185
+extension/src/menu.ts
+  s_e4871dc638a462::t_453c75c4702fbc 27-28,35,45,73,78-83,86-91,112-125
+extension/src/releaseKey.ts
+  s_e4871dc638a462::t_504c718ea9f2dc 1-5
+extension/src/state.ts
+  s_e4871dc638a462::t_58d353ce719761 2,16-19,25-29,53-56,71-75
+extension/src/statusBar.ts
+  s_e4871dc638a462::t_1e7c4722cf80ce 15-18,31-33,43-45,53,63,72-84,107-112,126-130,140
+extension/test/compat.test.ts
+  s_e4871dc638a462::t_36e6e06fe659f0 1-28
+extension/test/helper.test.ts
+  s_e4871dc638a462::t_711325c225d7a8 1-89
+verify.sh
+  s_e4871dc638a462::t_ddf0ac65346bf4 2-3,7-10,14-25,27,29,32-34,40-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f55779817c5c76d3ac4fed2cefe0132e7a10eea8",
+  "prompts": {},
+  "sessions": {
+    "s_e4871dc638a462": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ef60eaae-ba3b-41ac-b091-ef63faec5f02",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
