@@ -4,7 +4,7 @@
   "description": "Continue your Cursor and VS Code AI chats on your other computers, end-to-end encrypted.",
   "version": "0.0.1",
   "private": true,
-  "publisher": "letscontinue",
+  "publisher": "0xlabs-space",
   "license": "SEE LICENSE IN LICENSE",
   "icon": "media/icon.png",
   "galleryBanner": {

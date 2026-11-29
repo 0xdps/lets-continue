@@ -22,8 +22,8 @@ You need a Mac and Cursor, VS Code or VS Code Insiders. One extension, no termin
 
 | Editor | Get it |
 |---|---|
-| VS Code, VS Code Insiders | [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=letscontinue.letscontinue) |
-| Cursor | [Open VSX](https://open-vsx.org/extension/letscontinue/letscontinue) |
+| VS Code, VS Code Insiders | [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=0xlabs-space.letscontinue) |
+| Cursor | [Open VSX](https://open-vsx.org/extension/0xlabs-space/letscontinue) |
 
 Then, in the editor:
 
