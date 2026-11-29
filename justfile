@@ -31,7 +31,7 @@ build-agent:
 agent *args:
     cd agent && go run ./cmd/lc {{args}}
 
-# Uses ~/.lc-dev and the local servers (from `just dev-all` in the private repo), so test links never touch ~/.lc. For your real chats: LC_HOME=~/.lc just lc sync
+# Uses ~/.lc-dev and a local sync server (LC_SERVER, default http://localhost:8787), so test links never touch ~/.lc. For your real chats: LC_HOME=~/.lc just lc sync
 # Run the locally built lc. Example: just lc link
 lc *args: build-agent
     LC_HOME="${LC_HOME:-$HOME/.lc-dev}" \
