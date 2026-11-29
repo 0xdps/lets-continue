@@ -38,15 +38,63 @@ func TestMergeCursorKeepsOtherHooks(t *testing.T) {
 	}
 }
 
-func TestHookCommandMatchesOnlyLC(t *testing.T) {
+func TestHookCommandMatchesOnlyOurs(t *testing.T) {
 	for command, want := range map[string]bool{
-		"/Users/a b/.lc/bin/lc hook --source cursor": true,
-		"lc hook": true,
+		"/Users/a b/.lc/bin/letscontinue hook --source cursor": true,
+		"/Users/a b/.lc/bin/lc hook --source cursor":           true,
+		"lc hook":                                  true,
+		"/usr/local/bin/notletscontinue hook":      false,
 		"/usr/local/bin/calc hook --source cursor": false,
-		"other.sh": false,
+		"other.sh":                                 false,
 	} {
 		if got := hookCommand.MatchString(command); got != want {
 			t.Errorf("hookCommand.MatchString(%q) = %v, want %v", command, got, want)
 		}
+	}
+}
+
+// Upgrading from 0.1.x, which installed the helper as lc: the hooks are replaced, not doubled, and
+// the old binary goes.
+func TestInstallReplacesTheOldLcName(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	lcHome := filepath.Join(home, ".lc")
+	if err := os.MkdirAll(filepath.Join(lcHome, "bin"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(lcHome, "bin", "lc")
+	if err := os.WriteFile(old, []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	locs, err := UserLocations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(locs.CursorHooks), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := mergeCursor(locs.CursorHooks, old+" hook --source cursor"); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(t.TempDir(), "letscontinue")
+	if err := os.WriteFile(exe, []byte("new"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Install(lcHome, exe, false); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(lcHome, "bin", "letscontinue")); string(got) != "new" {
+		t.Fatalf("installed helper = %q", got)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Errorf("the old lc binary must be removed, stat err = %v", err)
+	}
+	raw, _ := os.ReadFile(locs.CursorHooks)
+	if strings.Contains(string(raw), "/bin/lc hook") || strings.Count(string(raw), "letscontinue hook --source cursor") != len(cursorEvents) {
+		t.Errorf("hooks must point at letscontinue once per event:\n%s", raw)
+	}
+	if c, _, _ := HookStatus(); !c {
+		t.Error("HookStatus must see the new hooks")
 	}
 }

@@ -10,6 +10,7 @@ import { join } from "node:path";
 
 /** Files of the newest helper release. GitHub resolves "latest" to the newest agent release. */
 export const RELEASES = "https://github.com/0xdps/lets-continue/releases/latest/download";
+// The manifest keeps the name it had when the helper was called lc: published extensions look for it.
 export const MANIFEST = "lc-release.json";
 
 export interface HelperAsset {
@@ -20,7 +21,7 @@ export interface HelperAsset {
 
 export interface HelperRelease {
   version: string;
-  /** The "lc api" version this helper speaks. */
+  /** The "letscontinue api" version this helper speaks. */
   api: number;
   /** By platform: "darwin-arm64", "darwin-x64". */
   assets: Record<string, HelperAsset>;
@@ -98,7 +99,7 @@ export function platformKey(platform: string = process.platform, arch: string = 
 }
 
 /**
- * Downloads this computer's helper from a verified release into dir/lc and returns its path. The
+ * Downloads this computer's helper from a verified release into dir/letscontinue and returns its path. The
  * file is written only if its SHA-256 matches the signed manifest.
  */
 export async function downloadHelper(src: ReleaseSource, release: HelperRelease, platform: string | undefined, dir: string): Promise<string> {
@@ -110,7 +111,7 @@ export async function downloadHelper(src: ReleaseSource, release: HelperRelease,
     // Also what happens if a new release lands between reading the manifest and the download.
     throw new HelperError("checksum", "The downloaded helper doesn't match its signed release, so it wasn't installed. Try again.");
   }
-  const file = join(dir, "lc");
+  const file = join(dir, "letscontinue");
   await writeFile(file, data, { mode: 0o755 });
   return file;
 }

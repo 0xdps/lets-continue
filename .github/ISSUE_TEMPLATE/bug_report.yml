@@ -35,7 +35,7 @@ body:
     id: lc-version
     attributes:
       label: Helper version
-      description: Output of `~/.lc/bin/lc version`
+      description: Output of `~/.lc/bin/letscontinue version`
   - type: input
     id: os
     attributes:
@@ -44,5 +44,5 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: Output of `~/.lc/bin/lc status`
+      label: Output of `~/.lc/bin/letscontinue status`
       render: shell

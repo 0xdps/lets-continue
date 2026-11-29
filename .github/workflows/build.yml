@@ -36,7 +36,7 @@ jobs:
       - name: Test
         run: go test ./...
       - name: Build
-        run: go build -o /dev/null ./cmd/lc
+        run: go build -o /dev/null ./cmd/letscontinue
 
   extension:
     name: Extension

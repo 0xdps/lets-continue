@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Checks that the LetsContinue helper installed on this Mac (~/.lc/bin/lc) was built from this
-# source. See VERIFY.md. Needs git and Go; reads the helper, changes nothing outside a temp folder.
+# Checks that the LetsContinue helper installed on this Mac (~/.lc/bin/letscontinue) was built from
+# this source. See VERIFY.md. Needs git and Go; reads the helper, changes nothing outside a temp folder.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 lc_home="${LC_HOME:-$HOME/.lc}"
-installed="$lc_home/bin/lc"
+installed="$lc_home/bin/letscontinue"
+# Helpers before 0.2.0 were installed as lc.
+[ -f "$installed" ] || [ ! -f "$lc_home/bin/lc" ] || installed="$lc_home/bin/lc"
 if [ ! -f "$installed" ]; then
   echo "The LetsContinue helper isn't installed (no ${installed/#$HOME/~}). Set up LetsContinue in Cursor or VS Code first." >&2
   exit 1

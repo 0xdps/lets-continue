@@ -22,33 +22,33 @@ lint:
 # Everything CI runs.
 check: lint test typecheck
 
-# ---- the agent (lc) -----------------------------------------------------------------------
+# ---- the agent (letscontinue) -----------------------------------------------------------------------
 
 build-agent:
-    cd agent && go build -o ../dist/lc ./cmd/lc
+    cd agent && go build -o ../dist/letscontinue ./cmd/letscontinue
 
 # Run the agent from source: just agent status
 agent *args:
-    cd agent && go run ./cmd/lc {{args}}
+    cd agent && go run ./cmd/letscontinue {{args}}
 
 # Uses ~/.lc-dev and a local sync server (LC_SERVER, default http://localhost:8787), so test links never touch ~/.lc. For your real chats: LC_HOME=~/.lc just lc sync
-# Run the locally built lc. Example: just lc link
+# Run the locally built helper. Example: just lc link
 lc *args: build-agent
     LC_HOME="${LC_HOME:-$HOME/.lc-dev}" \
     LC_SERVER="${LC_SERVER:-http://localhost:8787}" \
     LC_WEB="${LC_WEB:-http://localhost:4321}" \
-    ./dist/lc {{args}}
+    ./dist/letscontinue {{args}}
 
-# Install a local build of lc into ~/.lc/bin, with its hooks and background helper.
+# Install a local build of the helper into ~/.lc/bin, with its hooks and background helper.
 install:
-    cd agent && go run ./cmd/lc install
+    cd agent && go run ./cmd/letscontinue install
 
 # ---- the extension ------------------------------------------------------------------------
 
 # Another editor: just extension "Visual Studio Code"
 # Open an editor window running the extension from source, with a local helper in extension/bin.
 extension app="Cursor": build-agent
-    mkdir -p extension/bin && cp dist/lc extension/bin/lc
+    mkdir -p extension/bin && cp dist/letscontinue extension/bin/letscontinue
     pnpm --filter letscontinue build
     open -n -a "{{app}}" --args --extensionDevelopmentPath="$PWD/extension"
 

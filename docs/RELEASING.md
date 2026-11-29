@@ -1,6 +1,6 @@
 # Releasing
 
-The agent (`agent`, the `lc` helper) and the extension (`extension`) are released, versioned and installed **separately**:
+The agent (`agent`, the `letscontinue` helper) and the extension (`extension`) are released, versioned and installed **separately**:
 
 | | Version lives in | Changelog | Tag | Reaches users through |
 |---|---|---|---|---|
@@ -25,11 +25,11 @@ A lost or leaked signing key means a new key, an extension release carrying it, 
 
 Read [COMPATIBILITY.md](COMPATIBILITY.md). In short:
 
-- **Extension and helper:** `lc api` reports `api` and `version`. The extension accepts `api == API_VERSION` and `version >= MIN_HELPER_VERSION` (both in `extension/src/compat.ts`); otherwise it asks to update whichever side is behind. A change to an `lc api` shape that an older extension would misread bumps `apiVersion` in `apicmd.go` and `API_VERSION` together. When the extension starts relying on new helper behaviour, raise `MIN_HELPER_VERSION`.
+- **Extension and helper:** `letscontinue api` reports `api` and `version`. The extension accepts `api == API_VERSION` and `version >= MIN_HELPER_VERSION` (both in `extension/src/compat.ts`); otherwise it asks to update whichever side is behind. A change to an `letscontinue api` shape that an older extension would misread bumps `apiVersion` in `apicmd.go` and `API_VERSION` together. When the extension starts relying on new helper behaviour, raise `MIN_HELPER_VERSION`.
 - **Helper and helper** (your computers, through the cloud): a change older helpers would misread bumps `eventsFormat`, `metaFormat` or the envelope version; older helpers hold that data back and ask to be updated. Adding a field they can ignore needs no bump.
 - **Helper and server:** the sync API only gains routes and fields under `/v1`. Deploy it before releasing a helper that needs the change.
 
-The extension always installs the **newest** helper. So the newest helper must speak the `lc api` of the extensions people have. If a helper bumps `apiVersion`, release the matching extension right after it: until then, new installs ask people to update the extension first. `scripts/check-release.sh` warns about this.
+The extension always installs the **newest** helper. So the newest helper must speak the `letscontinue api` of the extensions people have. If a helper bumps `apiVersion`, release the matching extension right after it: until then, new installs ask people to update the extension first. `scripts/check-release.sh` warns about this.
 
 ## Tags and versions
 
@@ -42,7 +42,7 @@ The extension always installs the **newest** helper. So the newest helper must s
 
 To check a release without publishing it, open **Actions**, choose **Release agent** or **Release extension**, and **Run workflow** on the branch you want (it can be a branch that isn't merged yet). It does the same work as a real release for the version currently in `agent/VERSION` or `extension/package.json`: the release checks, tests, build, signing (or packaging), and release notes. It then stops. Nothing is tagged, released or sent to a marketplace.
 
-The run's summary shows the release notes, and the helpers and checksums (or the VSIX) are attached to the run for a week. An agent dry run needs `AGENT_SIGNING_KEY`, so it also proves the key works. An extension dry run still needs a published helper that speaks its `lc api` version, so before the very first release it fails at that step, as the real one would.
+The run's summary shows the release notes, and the helpers and checksums (or the VSIX) are attached to the run for a week. An agent dry run needs `AGENT_SIGNING_KEY`, so it also proves the key works. An extension dry run still needs a published helper that speaks its `letscontinue api` version, so before the very first release it fails at that step, as the real one would.
 
 ## Releasing the helper
 
@@ -54,7 +54,7 @@ The run's summary shows the release notes, and the helpers and checksums (or the
 
 1. Add a `## X.Y.Z` section to `extension/CHANGELOG.md` (the marketplace shows this file) and set `version` in `extension/package.json`. Merge to `trunk`.
 2. `just release-check extension X.Y.Z`. It refuses unless a released helper speaks the extension's `API_VERSION`, is at least `MIN_HELPER_VERSION`, and the extension carries a release key. Then `just release extension X.Y.Z`.
-3. `release-extension.yml` checks that the published latest helper speaks its `lc api`, tests, packages one VSIX for every Mac, publishes it to a GitHub release (never the "latest", which is reserved for helpers), then to the marketplaces.
+3. `release-extension.yml` checks that the published latest helper speaks its `letscontinue api`, tests, packages one VSIX for every Mac, publishes it to a GitHub release (never the "latest", which is reserved for helpers), then to the marketplaces.
 
 ## Changelog style
 

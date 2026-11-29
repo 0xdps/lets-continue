@@ -1,6 +1,11 @@
 # Changelog
 
-The `lc` helper that the LetsContinue extension ships and runs. It has its own version, released as `va-X.Y.Z`, separate from the extension's. The extension names the helper version it ships in its own release notes.
+The `letscontinue` helper that the LetsContinue extension installs and runs. It has its own version, released as `va-X.Y.Z`, separate from the extension's.
+
+## 0.2.0
+
+- The command is now `letscontinue` instead of `lc`, which other tools often use. It's installed as `~/.lc/bin/letscontinue`; installing replaces the old `lc`, its editor hooks and its background service. Your chats and settings in `~/.lc` stay as they are.
+- Needs LetsContinue extension 0.0.2 or later. Older extensions ask to be updated before installing it.
 
 ## 0.1.0
 

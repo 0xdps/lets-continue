@@ -2,18 +2,18 @@
 // be tested with plain Node.
 //
 // They are installed and updated separately: the extension from the marketplace, the helper from
-// GitHub releases (see helper.ts). Two things must match: the "lc api" version, and a minimum
+// GitHub releases (see helper.ts). Two things must match: the "letscontinue api" version, and a minimum
 // helper version for what this extension relies on.
 
 /**
- * The "lc api" version this extension understands. It matches apiVersion in
+ * The "letscontinue api" version this extension understands. It matches apiVersion in
  * agent/cmd/lc/apicmd.go, which changes only when a shape changes in a way older readers
  * would get wrong. Adding a field does not change it.
  */
-export const API_VERSION = 1;
+export const API_VERSION = 2;
 
 /** The oldest helper this extension works with. Raise it when the extension starts to rely on newer helper behaviour. */
-export const MIN_HELPER_VERSION = "0.1.0";
+export const MIN_HELPER_VERSION = "0.2.0";
 
 export type Mismatch = { code: "helper_too_old" | "extension_too_old"; message: string };
 
@@ -27,8 +27,10 @@ export function checkHelper(helper: { api?: unknown; version?: unknown }, binary
   if (typeof api === "number" && api > API_VERSION) {
     return { code: "extension_too_old", message: "The LetsContinue helper on this computer is newer than this extension. Update the extension." };
   }
-  // Development builds report "dev" and are taken as they are.
-  const tooOld = api !== API_VERSION || (version !== "dev" && compareVersions(version, MIN_HELPER_VERSION) < 0);
+  // A development build reports "dev". It is taken as it is only when it was chosen on purpose (a
+  // setting or a development copy); an installed one is a leftover and is replaced by a release.
+  const dev = version === "dev";
+  const tooOld = api !== API_VERSION || (dev ? !custom : compareVersions(version, MIN_HELPER_VERSION) < 0);
   if (!tooOld) return undefined;
   if (custom) {
     return {

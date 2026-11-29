@@ -30,7 +30,7 @@ func (e *Error) Error() string {
 }
 
 // ErrUnauthorized means the device was revoked or never linked.
-var ErrUnauthorized = errors.New("this device is not authorized; link it again with: lc link")
+var ErrUnauthorized = errors.New("this device is not authorized; link it again with: letscontinue link")
 
 // Retryable reports whether trying again later could succeed: network trouble, rate limits and
 // server errors. A 4xx means the request itself is wrong.

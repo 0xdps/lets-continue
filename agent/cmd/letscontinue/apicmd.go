@@ -1,6 +1,6 @@
 package main
 
-// "lc api" is the machine interface the editor extension uses. Every operation writes exactly one
+// "letscontinue api" is the machine interface the editor extension uses. Every operation writes exactly one
 // JSON object to stdout and exits 0, or writes {"error": {...}} and exits 1. "link" is the one
 // exception: it streams one JSON event per line and reads the recovery key from stdin if needed.
 //
@@ -36,7 +36,9 @@ import (
 
 // apiVersion changes when a shape changes incompatibly, together with API_VERSION in
 // extension/src/compat.ts. Adding a field is not such a change.
-const apiVersion = 1
+// 2: the helper is installed as ~/.lc/bin/letscontinue (it was ~/.lc/bin/lc), so an extension that
+// looks for the old name must not install it.
+const apiVersion = 2
 
 // apiStdout and apiStdin are variables so tests can capture them.
 var (
@@ -54,7 +56,7 @@ func (e *apiError) Error() string { return e.Message }
 
 func apiErr(code, msg string) error { return &apiError{Code: code, Message: msg} }
 
-const apiUsage = `usage: lc api <operation> [arguments]
+const apiUsage = `usage: letscontinue api <operation> [arguments]
 
 operations: state, install, uninstall, link, unlink, key, devices, revoke <device>,
 sync, chats [--refresh], continue <chat>, incoming [--refresh], pull [--app name] [--relaunch app],
@@ -176,7 +178,7 @@ func classify(err error) string {
 
 func needArgs(rest []string, n int, usage string) error {
 	if len(rest) != n {
-		return apiErr("usage", "usage: lc api "+usage)
+		return apiErr("usage", "usage: letscontinue api "+usage)
 	}
 	return nil
 }
@@ -199,7 +201,7 @@ type apiStateOut struct {
 		Installed bool    `json:"installed"`
 		Running   bool    `json:"running"`
 		SeenAt    *string `json:"seenAt"`
-		// Version is the version of lc the agent last ran, so the extension can update an old one.
+		// Version is the version of letscontinue the agent last ran, so the extension can update an old one.
 		Version string `json:"version"`
 	} `json:"agent"`
 	Hooks struct {
@@ -578,7 +580,7 @@ func apiChats(ctx context.Context, args []string) (any, error) {
 // running now, so the extension knows to ask for a restart.
 func apiContinue(ctx context.Context, args []string) (any, error) {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		return nil, apiErr("usage", "usage: lc api continue <chat> [--app name] [--into folder] [--relaunch app]")
+		return nil, apiErr("usage", "usage: letscontinue api continue <chat> [--app name] [--into folder] [--relaunch app]")
 	}
 	ref := args[0]
 	fs := flag.NewFlagSet("api continue", flag.ContinueOnError)
@@ -723,7 +725,7 @@ func apiUndo(ctx context.Context, args []string) (any, error) {
 
 func apiDelete(ctx context.Context, args []string) (any, error) {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		return nil, apiErr("usage", "usage: lc api delete <chat> [--local-only]")
+		return nil, apiErr("usage", "usage: letscontinue api delete <chat> [--local-only]")
 	}
 	localOnly := len(args) == 2 && args[1] == "--local-only"
 	home, st, _, err := openStore()

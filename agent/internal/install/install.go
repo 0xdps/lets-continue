@@ -14,8 +14,15 @@ import (
 
 const launchLabel = "app.letscontinue.agent"
 
-// hookCommand matches the lc hook command inside a configured hook entry.
-var hookCommand = regexp.MustCompile(`(?:^|[/\s])lc hook(?:\s|$)`)
+// BinaryName is the helper's command. It was "lc" before 0.2.0; that name is taken by other tools
+// on many machines, so the full name is used.
+const BinaryName = "letscontinue"
+
+// legacyBinaryName is what 0.1.x installed. Installing replaces it, and its hooks.
+const legacyBinaryName = "lc"
+
+// hookCommand matches our hook command inside a configured hook entry, under either name.
+var hookCommand = regexp.MustCompile(`(?:^|[/\s])(?:letscontinue|lc) hook(?:\s|$)`)
 
 var cursorEvents = []string{
 	"sessionStart",
@@ -56,12 +63,13 @@ func UserLocations() (Locations, error) {
 	}, nil
 }
 
-// Install copies the current binary into ~/.lc/bin and registers hooks.
+// Install copies the current binary into ~/.lc/bin and registers hooks. Hooks and a binary left
+// by an earlier version under the old name are replaced.
 func Install(lcHome, exePath string, withAgent bool) (Locations, error) {
 	if err := os.MkdirAll(filepath.Join(lcHome, "bin"), 0o700); err != nil {
 		return Locations{}, err
 	}
-	dest := filepath.Join(lcHome, "bin", "lc")
+	dest := filepath.Join(lcHome, "bin", BinaryName)
 	if filepath.Clean(exePath) != filepath.Clean(dest) {
 		if err := copyFile(exePath, dest); err != nil {
 			return Locations{}, err
@@ -82,6 +90,13 @@ func Install(lcHome, exePath string, withAgent bool) (Locations, error) {
 	}
 	if withAgent && runtime.GOOS == "darwin" {
 		if err := writeLaunchAgent(locs.LaunchAgent, dest, lcHome); err != nil {
+			return locs, err
+		}
+	}
+	// Nothing points at the old binary any more: the hooks and the login agent were rewritten above.
+	// A running copy keeps its own file until it is restarted.
+	if legacy := filepath.Join(lcHome, "bin", legacyBinaryName); filepath.Clean(legacy) != filepath.Clean(exePath) {
+		if err := os.Remove(legacy); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return locs, err
 		}
 	}
@@ -313,8 +328,8 @@ func HookStatus() (cursor bool, vscode bool, err error) {
 	if err != nil {
 		return false, false, err
 	}
-	cursor = fileContains(locs.CursorHooks, "lc hook --source cursor")
-	vscode = fileContains(locs.VSCodeHooks, "lc hook --source vscode")
+	cursor = fileContains(locs.CursorHooks, BinaryName+" hook --source cursor")
+	vscode = fileContains(locs.VSCodeHooks, BinaryName+" hook --source vscode")
 	return cursor, vscode, nil
 }
 

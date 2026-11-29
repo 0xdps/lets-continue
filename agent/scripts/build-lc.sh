@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the lc helper exactly the way it is built for the LetsContinue extension.
+# Builds the letscontinue helper exactly the way it is built for the LetsContinue extension.
 #
 #   scripts/build-lc.sh <arm64|amd64> <version> <output-file>
 #
@@ -24,4 +24,4 @@ cd "$(dirname "$0")/.."
 CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" GOFLAGS=-mod=readonly \
   go build -trimpath -buildvcs=false \
   -ldflags "-s -w -buildid= -X main.version=${version}" \
-  -o "$out" ./cmd/lc
+  -o "$out" ./cmd/letscontinue

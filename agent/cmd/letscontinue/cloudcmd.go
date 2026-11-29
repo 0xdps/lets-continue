@@ -44,13 +44,13 @@ func serverURL(flagValue string) string {
 
 // ---- link ----
 
-// linkOptions are the inputs of a link, shared by "lc link" and "lc api link".
+// linkOptions are the inputs of a link, shared by "letscontinue link" and "letscontinue api link".
 type linkOptions struct {
 	server, web, label, recovery string
 	relink                       bool
 }
 
-// linkUI is how a link talks to the person: the terminal for "lc link", JSON events for the extension.
+// linkUI is how a link talks to the person: the terminal for "letscontinue link", JSON events for the extension.
 type linkUI struct {
 	code     func(url, code string, expires time.Time)
 	waiting  func()
@@ -213,10 +213,10 @@ cannot read them and cannot recover the key for you.
 
 Write it down somewhere safe. You need it to link another machine. Lose it and
 every linked machine, and the synced chats are gone for good. Show it again
-later on a linked machine with: lc key show
+later on a linked machine with: letscontinue key show
 `, res.recovery)
 	}
-	fmt.Println("\nThe background agent syncs every 30 seconds. To sync now: lc sync")
+	fmt.Println("\nThe background agent syncs every 30 seconds. To sync now: letscontinue sync")
 	return 0
 }
 
@@ -345,7 +345,7 @@ func runUnlink(args []string) int {
 	}
 	fmt.Println("unlinked. Chats already on this machine stay here")
 	if !*forgetKey {
-		fmt.Println("The account key is still stored here. Remove it with: lc unlink --forget-key")
+		fmt.Println("The account key is still stored here. Remove it with: letscontinue unlink --forget-key")
 	}
 	return 0
 }
@@ -354,7 +354,7 @@ func runUnlink(args []string) int {
 
 func runKey(args []string) int {
 	if len(args) != 1 || args[0] != "show" {
-		fmt.Fprintln(os.Stderr, "usage: lc key show")
+		fmt.Fprintln(os.Stderr, "usage: letscontinue key show")
 		return 2
 	}
 	home, err := openHome()
@@ -366,7 +366,7 @@ func runKey(args []string) int {
 		return fail(err)
 	}
 	if !ok {
-		return fail(errors.New("this machine has no account key. Link it first with: lc link"))
+		return fail(errors.New("this machine has no account key. Link it first with: letscontinue link"))
 	}
 	fmt.Println(key.Recovery())
 	return 0
@@ -392,7 +392,7 @@ func openLinked(log io.Writer) (*linkedEnv, error) {
 	if err != nil || c == nil {
 		st.Close()
 		if err == nil {
-			err = errors.New("this machine is not linked. Run: lc link")
+			err = errors.New("this machine is not linked. Run: letscontinue link")
 		}
 		return nil, err
 	}
@@ -400,7 +400,7 @@ func openLinked(log io.Writer) (*linkedEnv, error) {
 	if err != nil || !ok {
 		st.Close()
 		if err == nil {
-			err = errors.New("the account key is missing from this machine. Link again with: lc link --relink")
+			err = errors.New("the account key is missing from this machine. Link again with: letscontinue link --relink")
 		}
 		return nil, err
 	}
@@ -433,7 +433,7 @@ func runDevices(args []string) int {
 		return 0
 	}
 	if len(args) != 0 {
-		fmt.Fprintln(os.Stderr, "usage: lc devices [revoke <device-id>]")
+		fmt.Fprintln(os.Stderr, "usage: letscontinue devices [revoke <device-id>]")
 		return 2
 	}
 	devices, current, err := l.engine.Client.Devices(ctx)

@@ -1,4 +1,4 @@
-// Shapes returned by "lc api". They mirror agent/cmd/lc/apicmd.go; change both together.
+// Shapes returned by "letscontinue api". They mirror agent/cmd/lc/apicmd.go; change both together.
 // The version of these shapes is API_VERSION in compat.ts.
 
 export interface RestoreRequest {

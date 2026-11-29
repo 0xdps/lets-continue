@@ -40,13 +40,13 @@ case "$component" in
     have="$(tr -d '[:space:]' < agent/VERSION)"
     [ "$have" = "$version" ] || fail "agent/VERSION is ${have}, the tag says ${version}"
     scripts/changelog-section.sh agent/CHANGELOG.md "$version" >/dev/null
-    # Users can install this helper only from an extension that speaks its lc api version.
-    this_api="$(sed -n 's/^const apiVersion = \([0-9]*\)$/\1/p' agent/cmd/lc/apicmd.go)"
+    # Users can install this helper only from an extension that speaks its letscontinue api version.
+    this_api="$(sed -n 's/^const apiVersion = \([0-9]*\)$/\1/p' agent/cmd/letscontinue/apicmd.go)"
     ext="$(latest_tag vx)"
     if [ -n "$ext" ]; then
       ext_api="$(git show "vx-${ext}:extension/src/compat.ts" 2>/dev/null | sed -n 's/^export const API_VERSION = \([0-9]*\);$/\1/p')"
       if [ -n "$ext_api" ] && [ "$ext_api" != "$this_api" ]; then
-        echo "warning: this helper speaks lc api ${this_api}, the newest extension (${ext}) ${ext_api}. Until an extension with API_VERSION = ${this_api} is out, nobody can install this helper." >&2
+        echo "warning: this helper speaks letscontinue api ${this_api}, the newest extension (${ext}) ${ext_api}. Until an extension with API_VERSION = ${this_api} is out, nobody can install this helper." >&2
       fi
     fi
     echo "agent ${version}: ready"
@@ -56,14 +56,15 @@ case "$component" in
     [ "$have" = "$version" ] || fail "extension/package.json is ${have}, the tag says ${version}"
     scripts/changelog-section.sh extension/CHANGELOG.md "$version" >/dev/null
 
-    # The extension installs the newest helper release, so one that speaks its lc api version, and
+    # The extension installs the newest helper release, so one that speaks its letscontinue api version, and
     # is at least MIN_HELPER_VERSION, must already be out.
     api="$(sed -n 's/^export const API_VERSION = \([0-9]*\);$/\1/p' extension/src/compat.ts)"
     min="$(sed -n 's/^export const MIN_HELPER_VERSION = "\(.*\)";$/\1/p' extension/src/compat.ts)"
     latest="$(latest_tag va)"
     [ -n "$latest" ] || fail "no helper has been released yet. Release the agent first (va-X.Y.Z)."
-    agent_api="$(git show "va-${latest}:agent/cmd/lc/apicmd.go" | sed -n 's/^const apiVersion = \([0-9]*\)$/\1/p')"
-    [ "$agent_api" = "$api" ] || fail "the newest helper (agent ${latest}) speaks lc api ${agent_api:-?}, this extension ${api}. Release a matching helper first."
+    # The command was lc before helper 0.2.0, so older tags keep it in agent/cmd/lc.
+    agent_api="$( { git show "va-${latest}:agent/cmd/letscontinue/apicmd.go" 2>/dev/null || git show "va-${latest}:agent/cmd/lc/apicmd.go"; } | sed -n 's/^const apiVersion = \([0-9]*\)$/\1/p')"
+    [ "$agent_api" = "$api" ] || fail "the newest helper (agent ${latest}) speaks letscontinue api ${agent_api:-?}, this extension ${api}. Release a matching helper first."
     [ "$(printf '%s\n%s\n' "$min" "$latest" | sort_versions | head -1)" = "$min" ] \
       || fail "MIN_HELPER_VERSION is ${min}, but the newest helper release is ${latest}"
     grep -q 'HELPER_RELEASE_KEY = `-----BEGIN PUBLIC KEY-----' extension/src/releaseKey.ts \

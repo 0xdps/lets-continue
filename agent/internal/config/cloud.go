@@ -10,7 +10,7 @@ import (
 	"github.com/0xdps/lets-continue/agent/internal/crypt"
 )
 
-// DefaultServer is the production API. LC_SERVER or `lc link --server` overrides it.
+// DefaultServer is the production API. LC_SERVER or `letscontinue link --server` overrides it.
 const DefaultServer = "https://api.letscontinue.app"
 
 // Cloud is this machine's link to an account. The secret never leaves the machine; the server

@@ -4,11 +4,15 @@ import { API_VERSION, MIN_HELPER_VERSION, checkHelper, compareVersions } from ".
 
 test("a helper with the same api version and a recent enough version is accepted", () => {
   assert.equal(checkHelper({ api: API_VERSION, version: MIN_HELPER_VERSION }, "/x/lc", false), undefined);
-  assert.equal(checkHelper({ api: API_VERSION, version: "dev" }, "/x/lc", false), undefined, "development builds pass");
+  assert.equal(checkHelper({ api: API_VERSION, version: "dev" }, "/x/letscontinue", true), undefined, "a development build chosen on purpose passes");
 });
 
 test("a helper with a newer api asks for an extension update", () => {
   assert.equal(checkHelper({ api: API_VERSION + 1, version: "9.0.0" }, "/x/lc", false)?.code, "extension_too_old");
+});
+
+test("an installed development build is a leftover, not a release", () => {
+  assert.equal(checkHelper({ api: API_VERSION, version: "dev" }, "/Users/me/.lc/bin/letscontinue", false)?.code, "helper_too_old");
 });
 
 test("an older or unknown helper asks for a helper update", () => {

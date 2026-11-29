@@ -15,10 +15,10 @@ import (
 	"github.com/0xdps/lets-continue/agent/internal/store"
 )
 
-const restoreUsage = `usage: lc restore <chat> [--into <folder>] [--app <name>] [--user-dir <dir>] [--dry-run]
-       lc restore undo <restore-id>
+const restoreUsage = `usage: letscontinue restore <chat> [--into <folder>] [--app <name>] [--user-dir <dir>] [--dry-run]
+       letscontinue restore undo <restore-id>
 
-<chat> is a native id or unique prefix from "lc artifacts".
+<chat> is a native id or unique prefix from "letscontinue artifacts".
 The editor must be quit first. The chat is added as a new chat; nothing is overwritten.
 `
 
@@ -97,7 +97,7 @@ func doRestore(ctx context.Context, home string, row store.ArtifactRow, target a
 	fmt.Printf("\nrestored as a new chat %s\n", shortID(res.NewNativeID))
 	fmt.Println("Open the editor, open that folder, and find the chat in its chat history.")
 	fmt.Println("The conversation is restored. Pending tool calls, approvals and file snapshots are not.")
-	fmt.Printf("To remove it again: lc restore undo %s\n", res.RestoreID)
+	fmt.Printf("To remove it again: letscontinue restore undo %s\n", res.RestoreID)
 	return 0
 }
 
@@ -150,7 +150,7 @@ func pickArtifact(ctx context.Context, st *store.Store, ref string) (store.Artif
 	}
 	switch len(rows) {
 	case 0:
-		return store.ArtifactRow{}, fmt.Errorf("no captured chat matches %q (see: lc artifacts)", ref)
+		return store.ArtifactRow{}, fmt.Errorf("no captured chat matches %q (see: letscontinue artifacts)", ref)
 	case 1:
 		return rows[0], nil
 	}

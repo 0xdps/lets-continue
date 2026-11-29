@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. LetsContinue syncs your Cursor and VS Code AI chats between your Macs, encrypted before they leave the computer. This repository is the code that runs on your computer: the `lc` helper (`agent/`) and the editor extension (`extension/`). The website and the sync server are not part of it.
+Thanks for helping. LetsContinue syncs your Cursor and VS Code AI chats between your Macs, encrypted before they leave the computer. This repository is the code that runs on your computer: the `letscontinue` helper (`agent/`) and the editor extension (`extension/`). The website and the sync server are not part of it.
 
 ## Before you start
 
@@ -25,7 +25,7 @@ just check        # go vet and gofmt, go test, pnpm typecheck and test
 
 | Path | What |
 |---|---|
-| `agent/` | Go: the `lc` helper. Packages live under `internal/` |
+| `agent/` | Go: the `letscontinue` helper. Packages live under `internal/` |
 | `extension/` | The editor extension (TypeScript) |
 | `scripts/` | Release checks and signing |
 | `docs/` | [Releasing](docs/RELEASING.md) and [compatibility between versions](docs/COMPATIBILITY.md) |
@@ -35,7 +35,7 @@ just check        # go vet and gofmt, go test, pnpm typecheck and test
 
 ## Working safely on your own machine
 
-`lc install` edits real files in your home directory (editor hook files, a LaunchAgent). To try the installer or the agent without touching them, point both homes at a scratch directory:
+`letscontinue install` edits real files in your home directory (editor hook files, a LaunchAgent). To try the installer or the agent without touching them, point both homes at a scratch directory:
 
 ```bash
 export HOME="$(mktemp -d)" LC_HOME="$(mktemp -d)"

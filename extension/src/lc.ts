@@ -1,4 +1,4 @@
-// Runs "lc api" and turns its output into typed results. No vscode import, so it can be tested
+// Runs "letscontinue api" and turns its output into typed results. No vscode import, so it can be tested
 // with plain Node.
 
 import { spawn } from "node:child_process";
@@ -81,12 +81,12 @@ export class Lc {
         clearTimeout(timer);
         const line = lastJSONLine(out);
         if (!line) {
-          reject(new LcError("failed", (err.trim() || `lc exited with code ${code}`).split("\n").pop() ?? "lc failed"));
+          reject(new LcError("failed", (err.trim() || `the LetsContinue helper exited with code ${code}`).split("\n").pop() ?? "the LetsContinue helper failed"));
           return;
         }
         if (line.error) {
           const e = line.error as { code?: string; message?: string };
-          reject(new LcError(e.code ?? "failed", e.message ?? "lc failed"));
+          reject(new LcError(e.code ?? "failed", e.message ?? "the LetsContinue helper failed"));
           return;
         }
         resolve(line as T);

@@ -6,7 +6,7 @@ import { Lc, LcError } from "./lc";
 const POLL_MS = 30_000;
 
 /**
- * Keeps the latest "lc api state" and publishes it as context keys, so menus and welcome views can
+ * Keeps the latest "letscontinue api state" and publishes it as context keys, so menus and welcome views can
  * follow it. Polls quietly; refreshes at once after an action or when the window regains focus.
  */
 export class StateStore implements vscode.Disposable {

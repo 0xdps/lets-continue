@@ -146,7 +146,7 @@ func runContinue(args []string) int {
 		return fail(err)
 	}
 	if len(all) == 0 {
-		fmt.Println("no chats yet. Run: lc sync")
+		fmt.Println("no chats yet. Run: letscontinue sync")
 		return 0
 	}
 	matches := all
@@ -167,7 +167,7 @@ func runContinue(args []string) int {
 		picked = matches[0]
 	case !isTerminal(os.Stdin):
 		printChoices(os.Stderr, matches, false)
-		return fail(errors.New("choose one: lc continue <id or words from the title>"))
+		return fail(errors.New("choose one: letscontinue continue <id or words from the title>"))
 	default:
 		printChoices(os.Stdout, matches, true)
 		fmt.Print("\nContinue which chat? Number: ")
@@ -227,7 +227,7 @@ func restoreRow(ctx context.Context, l *linkedEnv, c choice, dry bool, out io.Wr
 
 func runDelete(args []string) int {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		fmt.Fprintln(os.Stderr, "usage: lc delete <chat> [--local-only] [--yes]")
+		fmt.Fprintln(os.Stderr, "usage: letscontinue delete <chat> [--local-only] [--yes]")
 		return 2
 	}
 	ref := args[0]
@@ -378,7 +378,7 @@ func canReachCloud(home string) bool {
 
 func runExport(args []string) int {
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "usage: lc export <new-directory>")
+		fmt.Fprintln(os.Stderr, "usage: letscontinue export <new-directory>")
 		return 2
 	}
 	dir := args[0]
@@ -492,12 +492,12 @@ func runPolicy(args []string) int {
 	fs := flag.NewFlagSet("policy", flag.ContinueOnError)
 	path := fs.Bool("path", false, "the rule is a folder path glob instead of a project (e.g. github.com/acme/*)")
 	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: lc policy [exclude|local-only|remove] [--path] <rule>")
+		fmt.Fprintln(os.Stderr, "usage: letscontinue policy [exclude|local-only|remove] [--path] <rule>")
 		return 2
 	}
 	verb := args[0]
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "usage: lc policy [exclude|local-only|remove] [--path] <rule>")
+		fmt.Fprintln(os.Stderr, "usage: letscontinue policy [exclude|local-only|remove] [--path] <rule>")
 		return 2
 	}
 	rule := strings.TrimSpace(fs.Arg(0))
@@ -507,7 +507,7 @@ func runPolicy(args []string) int {
 	switch verb {
 	case "exclude", "local-only", "remove":
 	default:
-		fmt.Fprintln(os.Stderr, "usage: lc policy [exclude|local-only|remove] [--path] <rule>")
+		fmt.Fprintln(os.Stderr, "usage: letscontinue policy [exclude|local-only|remove] [--path] <rule>")
 		return 2
 	}
 	changed, err := applyPolicy(&cfg, verb, rule, *path)
@@ -522,7 +522,7 @@ func runPolicy(args []string) int {
 		return fail(err)
 	}
 	fmt.Println("saved. The running agent picks it up within a few seconds.")
-	fmt.Println("Rules apply to chats captured from now on. Already-uploaded chats stay until you run: lc delete <chat>")
+	fmt.Println("Rules apply to chats captured from now on. Already-uploaded chats stay until you run: letscontinue delete <chat>")
 	return 0
 }
 

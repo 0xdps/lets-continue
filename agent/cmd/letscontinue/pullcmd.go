@@ -136,7 +136,7 @@ func gatherPull(ctx context.Context, st *store.Store, deviceID string) ([]pullIt
 	}), nil
 }
 
-// ---- lc api incoming, lc api pull ----
+// ---- letscontinue api incoming, letscontinue api pull ----
 
 type apiIncoming struct {
 	ID      string  `json:"id"`

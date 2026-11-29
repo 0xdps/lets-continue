@@ -66,7 +66,7 @@ More detail, including what the server stores and for how long: [letscontinue.ap
 
 ## Don't take our word for it
 
-This repository is the code that runs on your computer: the extension, and the `lc` helper it installs, which reads your chats, encrypts them, syncs them and writes them back. You can read it, and you can check that the helper in your editor was built from it:
+This repository is the code that runs on your computer: the extension, and the `letscontinue` helper it installs, which reads your chats, encrypts them, syncs them and writes them back. You can read it, and you can check that the helper in your editor was built from it:
 
 ```bash
 git clone https://github.com/0xdps/lets-continue.git
@@ -93,7 +93,7 @@ Choose **More → Remove from This Computer** in the LetsContinue menu, then uni
 | Folder | What it is |
 |---|---|
 | [`extension/`](extension) | The Cursor and VS Code extension (TypeScript). It runs the helper and shows its results. |
-| [`agent/`](agent) | `lc`, the helper (Go): capture, encryption, sync, restore. It also has a command line, used by the extension and handy for scripting. |
+| [`agent/`](agent) | `letscontinue`, the helper (Go): capture, encryption, sync, restore. It also has a command line, used by the extension and handy for scripting. |
 
 Where to look for what:
 

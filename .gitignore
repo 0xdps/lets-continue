@@ -7,8 +7,9 @@ dist/
 
 # Local builds and data
 /agent/lc
+/agent/letscontinue
 *.db
 *.db-wal
 *.db-shm
-# A development copy of lc the extension picks up when it exists
+# A development copy of the helper the extension picks up when it exists
 /extension/bin/

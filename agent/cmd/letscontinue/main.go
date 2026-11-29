@@ -50,7 +50,7 @@ func run(args []string) int {
 		usage(os.Stdout)
 		return 0
 	case "version", "-v", "--version":
-		fmt.Println("lc " + version)
+		fmt.Println("letscontinue " + version)
 		return 0
 	case "hook":
 		return runHook(args[1:])
@@ -110,33 +110,33 @@ func run(args []string) int {
 }
 
 func usage(w io.Writer) {
-	fmt.Fprint(w, `LetsContinue (lc) captures local AI chat events from Cursor and VS Code hooks.
+	fmt.Fprint(w, `LetsContinue (letscontinue) captures local AI chat events from Cursor and VS Code hooks.
 
-  lc serve              ingest the local spool until stopped
-  lc ingest             ingest pending spool files once
-  lc status             capture and sync-eligibility summary
-  lc sessions           list local sessions
-  lc capture            copy the editors' native chat records once
-  lc artifacts [verify] list captured native chats, or check their files
-  lc restore <chat>     put a captured chat back into its editor as a new chat
-  lc link               link this machine to your account (encrypted sync)
-  lc unlink             stop syncing this machine
-  lc sync | push | pull send and fetch chats (also runs in the background agent)
-  lc continue [chat]    pick a chat from any of your machines and restore it here
-  lc devices            list your machines, or: lc devices revoke <id>
-  lc key show           show the recovery key
-  lc delete <chat>      delete a chat here and in the cloud
-  lc export <dir>       write all your data to plain files
-  lc policy             show or change what is excluded or kept local
-  lc show <session-id>  print one session
-  lc search <query>     search local transcripts
-  lc finalize <session> mark a session finalized
-  lc import <file>      import a VS Code chat export or messages JSON
-  lc projects           list projects (repositories) seen on this machine
-  lc install            register user-level hooks and start the local agent
-  lc uninstall          remove hooks and the login agent
-  lc hook               called by Cursor and VS Code; not used directly
-  lc version            print the version
+  letscontinue serve              ingest the local spool until stopped
+  letscontinue ingest             ingest pending spool files once
+  letscontinue status             capture and sync-eligibility summary
+  letscontinue sessions           list local sessions
+  letscontinue capture            copy the editors' native chat records once
+  letscontinue artifacts [verify] list captured native chats, or check their files
+  letscontinue restore <chat>     put a captured chat back into its editor as a new chat
+  letscontinue link               link this machine to your account (encrypted sync)
+  letscontinue unlink             stop syncing this machine
+  letscontinue sync | push | pull send and fetch chats (also runs in the background agent)
+  letscontinue continue [chat]    pick a chat from any of your machines and restore it here
+  letscontinue devices            list your machines, or: letscontinue devices revoke <id>
+  letscontinue key show           show the recovery key
+  letscontinue delete <chat>      delete a chat here and in the cloud
+  letscontinue export <dir>       write all your data to plain files
+  letscontinue policy             show or change what is excluded or kept local
+  letscontinue show <session-id>  print one session
+  letscontinue search <query>     search local transcripts
+  letscontinue finalize <session> mark a session finalized
+  letscontinue import <file>      import a VS Code chat export or messages JSON
+  letscontinue projects           list projects (repositories) seen on this machine
+  letscontinue install            register user-level hooks and start the local agent
+  letscontinue uninstall          remove hooks and the login agent
+  letscontinue hook               called by Cursor and VS Code; not used directly
+  letscontinue version            print the version
 
 Captured chats stay in ~/.lc until a later encrypted sync exists.
 Keep work repositories off the cloud with project rules in ~/.lc/config.json,
@@ -200,7 +200,7 @@ func runServe() int {
 	defer st.Close()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	fmt.Fprintf(os.Stderr, "lc serve home=%s\n", home)
+	fmt.Fprintf(os.Stderr, "letscontinue serve home=%s\n", home)
 	capturer := newCapturer(home, st, cfg, os.Stderr)
 	assignProjects(ctx, st)
 	go syncLoop(ctx, home, st, os.Stderr)
@@ -339,7 +339,7 @@ func syncLoop(ctx context.Context, home string, st *store.Store, log io.Writer) 
 			}
 		case errors.Is(err, cloud.ErrUnauthorized):
 			if !paused {
-				fmt.Fprintln(log, "sync paused: this device was revoked or unlinked. Run: lc link --relink")
+				fmt.Fprintln(log, "sync paused: this device was revoked or unlinked. Run: letscontinue link --relink")
 			}
 			paused = true
 			backoff = time.Minute
@@ -483,11 +483,11 @@ func runArtifacts(args []string) int {
 		return 0
 	}
 	if len(args) > 0 {
-		fmt.Fprintln(os.Stderr, "usage: lc artifacts [verify]")
+		fmt.Fprintln(os.Stderr, "usage: letscontinue artifacts [verify]")
 		return 2
 	}
 	if len(rows) == 0 {
-		fmt.Println("no captured chats (run: lc capture)")
+		fmt.Println("no captured chats (run: letscontinue capture)")
 		return 0
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
@@ -527,7 +527,7 @@ func humanSize(n int) string {
 func printSyncStatus(ctx context.Context, home string, st *store.Store) {
 	c, _ := config.LoadCloud(home)
 	if c == nil {
-		fmt.Println("remote sync:    not linked (local archive only). Run: lc link")
+		fmt.Println("remote sync:    not linked (local archive only). Run: letscontinue link")
 		return
 	}
 	fmt.Printf("remote sync:    linked as %s on %s (device %s)\n", c.UserID, c.Server, c.DeviceID)
@@ -539,7 +539,7 @@ func printSyncStatus(ctx context.Context, home string, st *store.Store) {
 			fmt.Printf("                last successful sync: %s\n", t.Local().Format("2006-01-02 15:04:05"))
 		}
 	} else {
-		fmt.Println("                never synced yet. Run: lc sync")
+		fmt.Println("                never synced yet. Run: letscontinue sync")
 	}
 	if msg, _ := st.State(ctx, "last_sync_error"); msg != "" {
 		fmt.Printf("                last error: %s\n", msg)
@@ -619,7 +619,7 @@ func runSessions() int {
 
 func runShow(args []string) int {
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "usage: lc show <session-id>")
+		fmt.Fprintln(os.Stderr, "usage: letscontinue show <session-id>")
 		return 2
 	}
 	_, st, _, err := openStore()
@@ -648,7 +648,7 @@ func runShow(args []string) int {
 
 func runSearch(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: lc search <query>")
+		fmt.Fprintln(os.Stderr, "usage: letscontinue search <query>")
 		return 2
 	}
 	_, st, _, err := openStore()
@@ -678,7 +678,7 @@ func runSearch(args []string) int {
 
 func runFinalize(args []string) int {
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "usage: lc finalize <session-id>")
+		fmt.Fprintln(os.Stderr, "usage: letscontinue finalize <session-id>")
 		return 2
 	}
 	_, st, _, err := openStore()
@@ -697,7 +697,7 @@ func runFinalize(args []string) int {
 
 func runImport(args []string) int {
 	if len(args) < 1 || len(args) > 2 {
-		fmt.Fprintln(os.Stderr, "usage: lc import <file> [session-id]")
+		fmt.Fprintln(os.Stderr, "usage: letscontinue import <file> [session-id]")
 		return 2
 	}
 	sessionID := ""
@@ -753,7 +753,7 @@ func runInstall(args []string) int {
 	return 0
 }
 
-// installHere copies lc into ~/.lc/bin, registers the editor hooks and, with withAgent, starts the
+// installHere copies letscontinue into ~/.lc/bin, registers the editor hooks and, with withAgent, starts the
 // login agent. agentErr reports a login agent that was written but could not be started.
 func installHere(withAgent bool) (locs install.Locations, agentErr error, err error) {
 	home, err := openHome()

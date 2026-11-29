@@ -3,7 +3,7 @@
 //   node scripts/package.mjs              into ../../dist
 //   node scripts/package.mjs --out /some/dir
 //
-// The helper (lc) is not inside: setting up downloads it from the public repository's GitHub
+// The helper (letscontinue) is not inside: setting up downloads it from the public repository's GitHub
 // releases, signed with the key in src/releaseKey.ts. bin/ holds a development copy at most and is
 // left out of the package.
 import { execFileSync } from "node:child_process";

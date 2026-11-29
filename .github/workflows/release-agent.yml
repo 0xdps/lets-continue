@@ -1,6 +1,6 @@
 name: Release agent
 
-# Push a tag such as va-0.2.0 to release the lc helper (va = version of the agent: always three plain
+# Push a tag such as va-0.2.0 to release the letscontinue helper (va = version of the agent: always three plain
 # numbers, no suffix). The tag must match agent/VERSION and
 # agent/CHANGELOG.md must have an entry for it (scripts/check-release.sh checks both).
 #

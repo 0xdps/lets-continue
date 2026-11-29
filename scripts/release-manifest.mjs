@@ -23,7 +23,7 @@ if (!pem) {
   process.exit(1);
 }
 
-const apiSource = readFileSync(join(root, "agent/cmd/lc/apicmd.go"), "utf8");
+const apiSource = readFileSync(join(root, "agent/cmd/letscontinue/apicmd.go"), "utf8");
 const api = Number(/const apiVersion = (\d+)/.exec(apiSource)?.[1]);
 if (!api) throw new Error("apiVersion not found in apicmd.go");
 

@@ -1,6 +1,6 @@
 # Verify your helper
 
-LetsContinue's helper, `lc`, does all the work: reading chats, encrypting them, syncing. The extension doesn't contain it. When you set LetsContinue up, the extension downloads the helper from this repository's [releases](https://github.com/0xdps/lets-continue/releases) and installs it as `~/.lc/bin/lc`. This page shows how that download is protected, and how to confirm that the helper on your computer was built from the source here, with nothing added.
+LetsContinue's helper, `letscontinue`, does all the work: reading chats, encrypting them, syncing. The extension doesn't contain it. When you set LetsContinue up, the extension downloads the helper from this repository's [releases](https://github.com/0xdps/lets-continue/releases) and installs it as `~/.lc/bin/letscontinue`. This page shows how that download is protected, and how to confirm that the helper on your computer was built from the source here, with nothing added.
 
 ## What the extension checks before running a helper
 
@@ -26,37 +26,37 @@ cd lets-continue
 ./verify.sh
 ```
 
-`verify.sh` finds the installed helper, reads its version from `~/.lc/bin/VERSION` (it never runs the helper), checks out the matching `va-…` tag, rebuilds `lc` and compares the two:
+`verify.sh` finds the installed helper, reads its version from `~/.lc/bin/VERSION` (it never runs the helper), checks out the matching `va-…` tag, rebuilds the helper and compares the two:
 
 ```
-Installed: ~/.lc/bin/lc
-Helper:    0.1.0 (arm64)
-Building from tag va-0.1.0...
-Installed  531dbd82021005fefc368c62675ff10fc9a89ed6afcf108f153b813dc6d42269
-Rebuilt    531dbd82021005fefc368c62675ff10fc9a89ed6afcf108f153b813dc6d42269
+Installed: ~/.lc/bin/letscontinue
+Helper:    0.2.0 (arm64)
+Building from tag va-0.2.0...
+Installed  7b3b70d1cf9a4ad4ea3076dfa9b2985fa0ffbf4ecf93b837661a2f3ea9fa94b4
+Rebuilt    7b3b70d1cf9a4ad4ea3076dfa9b2985fa0ffbf4ecf93b837661a2f3ea9fa94b4
 Match: your helper was built from this source.
 ```
 
 ### By hand
 
-1. The helper is `~/.lc/bin/lc`. Its version is in `~/.lc/bin/VERSION`. (Don't run the helper to ask it: it's the thing you are checking.) `file ~/.lc/bin/lc` says whether it is for `arm64` (Apple silicon) or `x86_64` (Intel).
+1. The helper is `~/.lc/bin/letscontinue`. Its version is in `~/.lc/bin/VERSION`. (Don't run the helper to ask it: it's the thing you are checking.) `file ~/.lc/bin/letscontinue` says whether it is for `arm64` (Apple silicon) or `x86_64` (Intel).
 2. Check out that version and build it:
    ```bash
-   git checkout va-0.1.0
-   agent/scripts/build-lc.sh arm64 0.1.0 /tmp/lc   # amd64 on an Intel Mac
+   git checkout va-0.2.0
+   agent/scripts/build-lc.sh arm64 0.2.0 /tmp/letscontinue   # amd64 on an Intel Mac
    ```
 3. Compare the two files:
    ```bash
-   shasum -a 256 ~/.lc/bin/lc /tmp/lc
+   shasum -a 256 ~/.lc/bin/letscontinue /tmp/letscontinue
    ```
    The two hashes must be equal. They also match the checksums in that version's release notes.
 
    If a future release is signed with a distribution certificate, the files differ only in the signature. Then check that the installed signature is intact *first*, and compare without signatures:
    ```bash
-   codesign --verify --strict ~/.lc/bin/lc      # must succeed
-   cp ~/.lc/bin/lc /tmp/lc-installed
-   codesign --remove-signature /tmp/lc-installed /tmp/lc
-   shasum -a 256 /tmp/lc-installed /tmp/lc
+   codesign --verify --strict ~/.lc/bin/letscontinue      # must succeed
+   cp ~/.lc/bin/letscontinue /tmp/letscontinue-installed
+   codesign --remove-signature /tmp/letscontinue-installed /tmp/letscontinue
+   shasum -a 256 /tmp/letscontinue-installed /tmp/letscontinue
    ```
    The order matters: removing a signature cuts the file short, so on its own it could hide bytes added to the end.
 

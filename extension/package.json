@@ -2,7 +2,7 @@
   "name": "letscontinue",
   "displayName": "LetsContinue",
   "description": "Continue your Cursor and VS Code AI chats on your other computers, end-to-end encrypted.",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "publisher": "0xlabs-space",
   "license": "SEE LICENSE IN LICENSE",
@@ -233,7 +233,7 @@
         "letscontinue.binaryPath": {
           "type": "string",
           "default": "",
-          "description": "Path to an lc helper to use instead of the one LetsContinue installs in ~/.lc/bin. For development; leave empty.",
+          "description": "Path to a LetsContinue helper (letscontinue) to use instead of the one installed in ~/.lc/bin. For development; leave empty.",
           "scope": "machine"
         },
         "letscontinue.advanced.home": {

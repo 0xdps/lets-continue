@@ -6,7 +6,7 @@ name: Release extension
 #
 # The extension doesn't contain the helper: it installs the newest helper release (release-agent.yml)
 # and offers updates. scripts/check-release.sh refuses an extension release unless a helper that
-# speaks its lc api version, at least MIN_HELPER_VERSION, has been released, and the extension
+# speaks its letscontinue api version, at least MIN_HELPER_VERSION, has been released, and the extension
 # carries the release key.
 #
 # This publishes the VSIX to a GitHub release here (never as the "latest" release, which is reserved
@@ -58,7 +58,7 @@ jobs:
         run: |
           api="$(sed -n 's/^export const API_VERSION = \([0-9]*\);$/\1/p' extension/src/compat.ts)"
           curl -fsSL https://github.com/0xdps/lets-continue/releases/latest/download/lc-release.json \
-            | node -e 'const m = JSON.parse(require("fs").readFileSync(0)); if (m.api !== Number(process.argv[1])) { console.error(`the published helper ${m.version} speaks lc api ${m.api}, this extension ${process.argv[1]}`); process.exit(1); } console.log(`installs helper ${m.version}`);' "${api}"
+            | node -e 'const m = JSON.parse(require("fs").readFileSync(0)); if (m.api !== Number(process.argv[1])) { console.error(`the published helper ${m.version} speaks letscontinue api ${m.api}, this extension ${process.argv[1]}`); process.exit(1); } console.log(`installs helper ${m.version}`);' "${api}"
       - name: Test
         run: pnpm --filter letscontinue run test
       - name: Package extension
