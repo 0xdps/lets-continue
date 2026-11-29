@@ -1,0 +1,22 @@
+extension/src/releaseKey.ts
+  s_e4871dc638a462::t_b8986915f4c8c7 5-7
+  s_e4871dc638a462::t_1fdaaa3f462751 3-4
+justfile
+  s_e4871dc638a462::t_1fdaaa3f462751 34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b028febee6f64c8b0319f7b1300876237c245c9a",
+  "prompts": {},
+  "sessions": {
+    "s_e4871dc638a462": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ef60eaae-ba3b-41ac-b091-ef63faec5f02",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
