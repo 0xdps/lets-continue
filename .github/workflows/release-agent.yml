@@ -10,9 +10,14 @@ name: Release agent
 # signature and checksum match.
 #
 # Secret: AGENT_SIGNING_KEY, the private key from scripts/new-signing-key.mjs.
+#
+# Dry run: start this workflow by hand from the Actions tab (pick a branch). It does everything
+# except publish, for the version in agent/VERSION: checks, tests, builds, signs, and attaches the
+# helpers, checksums and release notes to the run. Nothing is tagged or released.
 on:
   push:
     tags: ["va-[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -35,14 +40,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Work out what to release
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "TAG=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+            echo "DRY_RUN=false" >> "$GITHUB_ENV"
+          else
+            tag="va-$(tr -d '[:space:]' < agent/VERSION)"
+            echo "TAG=${tag}" >> "$GITHUB_ENV"
+            echo "DRY_RUN=true" >> "$GITHUB_ENV"
+            echo "::notice::Dry run of ${tag}: nothing will be tagged or published."
+          fi
       - name: Check the release
-        run: scripts/check-release.sh "${GITHUB_REF_NAME}"
+        run: scripts/check-release.sh "${TAG}"
       - name: Test
         working-directory: agent
         run: go test ./...
       - name: Build helpers
         run: |
-          version="${GITHUB_REF_NAME#va-}"
+          version="${TAG#va-}"
           mkdir -p dist
           : > dist/checksums.txt
           for pair in arm64:arm64 amd64:x64; do
@@ -53,10 +69,10 @@ jobs:
             (cd dist && shasum -a 256 "${name}" >> checksums.txt)
           done
       - name: Sign the release manifest
-        run: node scripts/release-manifest.mjs dist "${GITHUB_REF_NAME#va-}"
+        run: node scripts/release-manifest.mjs dist "${TAG#va-}"
       - name: Write release notes
         run: |
-          version="${GITHUB_REF_NAME#va-}"
+          version="${TAG#va-}"
           {
             scripts/changelog-section.sh agent/CHANGELOG.md "${version}"
             echo
@@ -65,16 +81,39 @@ jobs:
             cat dist/checksums.txt
             echo '```'
           } > dist/notes.md
+      - name: Show the dry run
+        if: ${{ env.DRY_RUN == 'true' }}
+        run: |
+          {
+            echo "## Dry run of ${TAG}"
+            echo "Nothing was tagged or published. The checks, tests, build and signing all passed."
+            echo
+            echo "### Release notes"
+            cat dist/notes.md
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the dry run's helpers
+        if: ${{ env.DRY_RUN == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: dry-run-${{ env.TAG }}
+          path: |
+            dist/lc-darwin-arm64
+            dist/lc-darwin-x64
+            dist/checksums.txt
+            dist/notes.md
+          retention-days: 7
       - name: Publish the release
+        if: ${{ env.DRY_RUN == 'false' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Only a helper release is the repository's "latest": the extension downloads from there.
-          gh release create "${GITHUB_REF_NAME}" dist/lc-darwin-arm64 dist/lc-darwin-x64 dist/lc-release.json dist/lc-release.json.sig dist/checksums.txt \
-            --title "Helper ${GITHUB_REF_NAME#va-}" --notes-file dist/notes.md --verify-tag --latest
+          gh release create "${TAG}" dist/lc-darwin-arm64 dist/lc-darwin-x64 dist/lc-release.json dist/lc-release.json.sig dist/checksums.txt \
+            --title "Helper ${TAG#va-}" --notes-file dist/notes.md --verify-tag --latest
       - name: Check what the extension will download
+        if: ${{ env.DRY_RUN == 'false' }}
         run: |
-          version="${GITHUB_REF_NAME#va-}"
+          version="${TAG#va-}"
           for attempt in 1 2 3 4 5 6; do
             got="$(curl -fsSL https://github.com/0xdps/lets-continue/releases/latest/download/lc-release.json | node -p 'JSON.parse(require("fs").readFileSync(0)).version' || true)"
             [ "${got}" = "${version}" ] && exit 0

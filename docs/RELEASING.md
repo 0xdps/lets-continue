@@ -36,7 +36,13 @@ The extension always installs the **newest** helper. So the newest helper must s
 - **Tags:** `va-X.Y.Z` releases the helper (agent), `vx-X.Y.Z` releases the extension. Always three plain numbers: no `v1.2`, no suffixes such as `-rc.1`, no extra segments. The workflows only start for tags of exactly that shape, and `scripts/check-release.sh` rejects anything else.
 - **Forward only:** a release must be newer than the latest tag of its kind, and a tag is never reused. The check refuses otherwise.
 - **Numbers:** minor for new behaviour or features, patch for fixes. Versions below 1.0 are early access.
-- There are no pre-releases: whatever is tagged is published, and a helper release becomes the one every extension installs.
+- There are no pre-releases: whatever is tagged is published, and a helper release becomes the one every extension installs. To rehearse one first, use a dry run.
+
+## Dry run
+
+To check a release without publishing it, open **Actions**, choose **Release agent** or **Release extension**, and **Run workflow** on the branch you want (it can be a branch that isn't merged yet). It does the same work as a real release for the version currently in `agent/VERSION` or `extension/package.json`: the release checks, tests, build, signing (or packaging), and release notes. It then stops. Nothing is tagged, released or sent to a marketplace.
+
+The run's summary shows the release notes, and the helpers and checksums (or the VSIX) are attached to the run for a week. An agent dry run needs `AGENT_SIGNING_KEY`, so it also proves the key works. An extension dry run still needs a published helper that speaks its `lc api` version, so before the very first release it fails at that step, as the real one would.
 
 ## Releasing the helper
 

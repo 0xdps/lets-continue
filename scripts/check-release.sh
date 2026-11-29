@@ -13,8 +13,9 @@ cd "$(dirname "$0")/.."
 
 fail() { echo "not ready: $*" >&2; exit 1; }
 sort_versions() { sort -t. -k1,1n -k2,2n -k3,3n; }
-# The newest version tagged <prefix>-X.Y.Z (prefix va or vx), without the prefix.
-latest_tag() { git tag -l "$1-*" | sed "s|^$1-||" | { grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort_versions | tail -1; }
+# The newest version tagged <prefix>-X.Y.Z (prefix va or vx), without the prefix. A second argument
+# leaves that version out.
+latest_tag() { git tag -l "$1-*" | sed "s|^$1-||" | { grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true; } | { grep -vx "${2:-^$}" || true; } | sort_versions | tail -1; }
 
 if ! [[ "$tag" =~ ^(va|vx)-([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
   fail "'${tag}' is not va-X.Y.Z (agent) or vx-X.Y.Z (extension): three plain numbers, no suffix"
@@ -23,10 +24,14 @@ prefix="${BASH_REMATCH[1]}"
 version="${BASH_REMATCH[2]}"
 case "$prefix" in va) component=agent ;; vx) component=extension ;; esac
 
-# A release moves forward: never a tag that exists, and never a version at or below the newest one.
-! git rev-parse --quiet --verify "refs/tags/${tag}" >/dev/null || fail "${tag} already exists"
-newest="$(latest_tag "$prefix")"
-if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$newest" "$version" | sort_versions | tail -1)" != "$version" ]; then
+# A release moves forward: never a tag that is somewhere else already, and never a version at or
+# below the newest other one. (When the workflow runs, the tag exists and is this commit.)
+if git rev-parse --quiet --verify "refs/tags/${tag}" >/dev/null \
+  && [ "$(git rev-parse "refs/tags/${tag}^{commit}")" != "$(git rev-parse HEAD)" ]; then
+  fail "${tag} already exists on another commit"
+fi
+newest="$(latest_tag "$prefix" "$version")"
+if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$newest" "$version" | sort_versions | tail -1)" = "$newest" ]; then
   fail "${version} is not newer than the latest ${component} release, ${newest}"
 fi
 
