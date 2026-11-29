@@ -1,0 +1,21 @@
+.github/workflows/release-extension.yml
+  s_e4871dc638a462::t_0deb96ec3ca80f 14-15,95,99
+docs/RELEASING.md
+  s_e4871dc638a462::t_0deb96ec3ca80f 20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "86353b3bbd3afc0d0be7511d89ba5aff33004cd1",
+  "prompts": {},
+  "sessions": {
+    "s_e4871dc638a462": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ef60eaae-ba3b-41ac-b091-ef63faec5f02",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
