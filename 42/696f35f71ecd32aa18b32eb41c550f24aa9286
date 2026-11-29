@@ -1,0 +1,21 @@
+.github/workflows/release-agent.yml
+  s_e4871dc638a462::t_28f4113dc0b696 112
+.github/workflows/release-extension.yml
+  s_e4871dc638a462::t_c03c65c124e9f8 93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "42696f35f71ecd32aa18b32eb41c550f24aa9286",
+  "prompts": {},
+  "sessions": {
+    "s_e4871dc638a462": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ef60eaae-ba3b-41ac-b091-ef63faec5f02",
+        "model": "unknown"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
