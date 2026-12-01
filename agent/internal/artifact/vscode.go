@@ -90,6 +90,7 @@ func ReadVSCode(ctx context.Context, userDir string, ref VSCodeRef, open Open) e
 		Title:         snap.V.Title,
 		UpdatedAt:     ref.ModTime,
 		Workspace:     workspaceFolder(userDir, ref.WorkspaceHash),
+		Folders:       WorkspaceFolders(userDir, ref.WorkspaceHash),
 	}
 	index, err := vscodeIndexEntry(ctx, filepath.Join(userDir, "workspaceStorage", ref.WorkspaceHash, "state.vscdb"), ref.SessionID)
 	if err != nil {

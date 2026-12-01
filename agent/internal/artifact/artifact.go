@@ -54,6 +54,11 @@ type Meta struct {
 	Title     string
 	Workspace string
 	UpdatedAt time.Time
+	// Folders are every folder of the chat's workspace, for the exclude and local-only rules: one
+	// for a folder window, several for a multi-root workspace, none when there is no folder. A
+	// folder not on this computer (SSH, dev container, WSL) is kept as its URI. Not written to the
+	// artifact file.
+	Folders []string
 }
 
 // Sink receives a chat's entries in a deterministic order.
@@ -75,6 +80,28 @@ var (
 	// ErrCorrupt means a saved artifact does not match its checksum.
 	ErrCorrupt = errors.New("artifact is corrupt")
 )
+
+// ValidNativeID reports whether id looks like an editor's chat id. Cursor and VS Code both use
+// UUIDs. Restore replaces the id throughout a chat's data, so an empty or very short id from a
+// damaged or crafted artifact would rewrite unrelated bytes.
+func ValidNativeID(id string) bool {
+	if len(id) != 36 {
+		return false
+	}
+	for i, c := range id {
+		switch i {
+		case 8, 13, 18, 23:
+			if c != '-' {
+				return false
+			}
+		default:
+			if !('0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F') {
+				return false
+			}
+		}
+	}
+	return true
+}
 
 // IsSupported reports whether a format version string, as recorded in an artifact, is one LC has
 // been tested against and may restore.

@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 
 	"github.com/0xdps/lets-continue/agent/internal/config"
-	"github.com/0xdps/lets-continue/agent/internal/match"
 	"github.com/0xdps/lets-continue/agent/internal/model"
 	"github.com/0xdps/lets-continue/agent/internal/normalize"
+	"github.com/0xdps/lets-continue/agent/internal/policy"
 	"github.com/0xdps/lets-continue/agent/internal/project"
 	"github.com/0xdps/lets-continue/agent/internal/scan"
 	"github.com/0xdps/lets-continue/agent/internal/spool"
@@ -73,8 +73,14 @@ func processFile(ctx context.Context, cfg config.Config, st *store.Store, path, 
 		return archiveFile(path, archive)
 	}
 	workspace := events[0].Workspace
-	proj := projects.Resolve(ctx, workspace)
-	if match.Any(workspace, cfg.ExcludeGlobs) || project.Matches(proj, cfg.ExcludeProjects) {
+	// Every root of a multi-root workspace, not just the first.
+	folders := events[0].Roots
+	if len(folders) == 0 && workspace != "" {
+		folders = []string{workspace}
+	}
+	decision := policy.Decide(ctx, cfg, projects, folders)
+	proj := decision.Project
+	if decision.Outcome == policy.Excluded {
 		fmt.Fprintf(log, "excluded %s (%s)\n", doc.SpoolID, workspace)
 		if err := st.Ingest(ctx, doc.SpoolID, nil); err != nil {
 			return err
@@ -82,7 +88,7 @@ func processFile(ctx context.Context, cfg config.Config, st *store.Store, path, 
 		return archiveFile(path, archive)
 	}
 
-	localOnly := match.Any(workspace, cfg.LocalOnlyGlobs) || project.Matches(proj, cfg.LocalOnlyProjects)
+	localOnly := decision.Outcome == policy.LocalOnly
 	projectID := ""
 	if proj.Known() {
 		projectID = proj.ID

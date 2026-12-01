@@ -11,8 +11,8 @@ import (
 
 	"github.com/0xdps/lets-continue/agent/internal/artifact"
 	"github.com/0xdps/lets-continue/agent/internal/config"
-	"github.com/0xdps/lets-continue/agent/internal/match"
 	"github.com/0xdps/lets-continue/agent/internal/model"
+	"github.com/0xdps/lets-continue/agent/internal/policy"
 	"github.com/0xdps/lets-continue/agent/internal/project"
 	"github.com/0xdps/lets-continue/agent/internal/scan"
 	"github.com/0xdps/lets-continue/agent/internal/store"
@@ -175,14 +175,14 @@ func (p *policySink) Add(e artifact.Entry) error {
 
 func (c *Capturer) capture(ctx context.Context, editor, nativeID, key, stamp string, res *Result, read func(artifact.Open) error) {
 	var (
-		w    *artifact.Writer
-		meta artifact.Meta
-		sink *policySink
-		proj project.Project
+		w        *artifact.Writer
+		meta     artifact.Meta
+		sink     *policySink
+		decision policy.Decision
 	)
 	err := read(func(m artifact.Meta) (artifact.Sink, error) {
-		proj = c.resolver().Resolve(ctx, m.Workspace)
-		if match.Any(m.Workspace, c.Config.ExcludeGlobs) || project.Matches(proj, c.Config.ExcludeProjects) {
+		decision = policy.Decide(ctx, c.Config, c.resolver(), m.Folders)
+		if decision.Outcome == policy.Excluded {
 			return nil, artifact.ErrSkip
 		}
 		var err error
@@ -231,9 +231,10 @@ func (c *Capturer) capture(ctx context.Context, editor, nativeID, key, stamp str
 	switch {
 	case len(sink.cats) > 0:
 		upload = model.UploadBlocked
-	case match.Any(meta.Workspace, c.Config.LocalOnlyGlobs), project.Matches(proj, c.Config.LocalOnlyProjects):
+	case decision.Outcome == policy.LocalOnly:
 		upload = model.UploadLocalOnly
 	}
+	proj := decision.Project
 	projectID := ""
 	if proj.Known() {
 		projectID = proj.ID

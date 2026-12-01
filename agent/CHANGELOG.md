@@ -2,6 +2,12 @@
 
 The `letscontinue` helper that the LetsContinue extension installs and runs. It has its own version, released as `va-X.Y.Z`, separate from the extension's.
 
+## Unreleased
+
+- Restoring a Cursor chat only ever writes that chat. A chat that holds rows of another chat, or data that doesn't match its own fingerprint, is refused and nothing is written. Undoing a restore only removes the chat it added, including restores made by earlier versions.
+- Your exclude and local-only rules now apply to every folder of a multi-root workspace: if any folder is excluded, the chat isn't saved, and if any is local-only, the chat stays on this computer.
+- Chats in a remote folder (Remote SSH, a dev container or WSL), in a folder that isn't on this computer, or in a window without a folder can't be checked against rules about repositories. If you have rules of your own, these chats now stay on this computer instead of syncing. Set `"unknownWorkspaces": "sync"` in `~/.lc/config.json` to sync them anyway. Without rules of your own nothing changes.
+
 ## 0.2.0
 
 - The command is now `letscontinue` instead of `lc`, which other tools often use. It's installed as `~/.lc/bin/letscontinue`; installing replaces the old `lc`, its editor hooks and its background service. Your chats and settings in `~/.lc` stay as they are.

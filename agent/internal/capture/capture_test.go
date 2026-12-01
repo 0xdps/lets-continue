@@ -209,3 +209,54 @@ func TestCaptureProjectRules(t *testing.T) {
 		t.Errorf("projects = %+v", projects)
 	}
 }
+
+// setWorkspace replaces a session's workspace.json, written by e.session.
+func (e *env) setWorkspace(id, workspaceJSON string) {
+	e.t.Helper()
+	if err := os.WriteFile(filepath.Join(e.userDir, "workspaceStorage", "hash-"+id, "workspace.json"), []byte(workspaceJSON), 0o644); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func TestCaptureRulesCoverRemoteAndMultiRootWorkspaces(t *testing.T) {
+	e := newEnv(t)
+	e.cap.Config.ExcludeGlobs = append(e.cap.Config.ExcludeGlobs, "**/private")
+	e.cap.Config.LocalOnlyProjects = []string{"github.com/acme/*"}
+
+	// A chat over Remote-SSH: its git remote cannot be read here, so acme's rule cannot be checked.
+	e.session("remote", "/ignored", "x")
+	e.setWorkspace("remote", `{"folder":"vscode-remote://ssh-remote+devbox/home/me/acme-billing"}`)
+
+	// A multi-root workspace whose second folder is excluded.
+	root := t.TempDir()
+	file := filepath.Join(root, "team.code-workspace")
+	if err := os.WriteFile(file, []byte(`{"folders":[{"path":"app"},{"path":"private"}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.session("multi", "/ignored", "x")
+	e.setWorkspace("multi", `{"workspace":"file://`+file+`"}`)
+
+	res := e.cap.Once(context.Background())
+	if res.Captured != 1 || res.Skipped != 1 {
+		t.Fatalf("pass = %+v", res)
+	}
+	rows := e.rows()
+	if rows["remote"].UploadState != model.UploadLocalOnly {
+		t.Errorf("remote chat = %s, want local-only", rows["remote"].UploadState)
+	}
+	if _, ok := rows["multi"]; ok {
+		t.Error("a workspace with an excluded folder must not be captured")
+	}
+}
+
+func TestCaptureRemoteWorkspacesSyncWhenAsked(t *testing.T) {
+	e := newEnv(t)
+	e.cap.Config.LocalOnlyProjects = []string{"github.com/acme/*"}
+	e.cap.Config.UnknownWorkspaces = config.UnknownWorkspacesSync
+	e.session("remote", "/ignored", "x")
+	e.setWorkspace("remote", `{"folder":"vscode-remote://ssh-remote+devbox/home/me/hobby"}`)
+	e.cap.Once(context.Background())
+	if got := e.rows()["remote"].UploadState; got != model.UploadEligible {
+		t.Errorf("remote chat = %s", got)
+	}
+}

@@ -41,6 +41,7 @@ func Events(doc Document, includeThoughts bool, toolMax int) []model.Event {
 		SourceIDE:    doc.Source,
 		OccurredAt:   occurred,
 		Workspace:    workspace,
+		Roots:        rootsOf(payload),
 		GenerationID: generation,
 		Metadata: map[string]any{
 			"hook":           eventName,
@@ -284,6 +285,26 @@ func firstString(m map[string]any, keys ...string) string {
 		}
 	}
 	return ""
+}
+
+// rootsOf returns every workspace root a hook reported, or the working directory.
+func rootsOf(m map[string]any) []string {
+	var out []string
+	for _, key := range []string{"workspace_roots", "workspaceRoots"} {
+		roots, _ := m[key].([]any)
+		for _, r := range roots {
+			if s, ok := r.(string); ok && strings.TrimSpace(s) != "" {
+				out = append(out, s)
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	if cwd := firstString(m, "cwd"); cwd != "" {
+		return []string{cwd}
+	}
+	return nil
 }
 
 func workspaceOf(m map[string]any) string {

@@ -83,11 +83,20 @@ func restoreCursor(ctx context.Context, r *artifact.Reader, o Options, m *Manife
 			}
 			headerSeen = true
 		case e.Kind == artifact.KindKV && strings.HasPrefix(e.Key, blobPrefix):
-			// Content-addressed, so an existing row is already identical.
+			// Content-addressed, so an existing row is already identical. A blob whose key is not
+			// the hash of its value would sit under a key another chat may reference.
+			if !artifact.CursorBlobOK(e.Key, e.Value) {
+				return "", fmt.Errorf("%w: blob %s does not match its content", ErrUnexpectedContent, shortKey(e.Key))
+			}
 			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO cursorDiskKV(key, value) VALUES(?, ?)`, e.Key, e.Value); err != nil {
 				return "", err
 			}
 		case e.Kind == artifact.KindKV:
+			// Only this chat's own rows. Anything else would overwrite another chat, and undo would
+			// then delete it.
+			if !artifact.CursorChatKey(e.Key, oldID) {
+				return "", fmt.Errorf("%w: row %s belongs to another chat", ErrUnexpectedContent, shortKey(e.Key))
+			}
 			key := strings.ReplaceAll(e.Key, oldID, newID)
 			value := e.Value
 			if key == "composerData:"+newID {
@@ -209,6 +218,10 @@ func undoCursor(ctx context.Context, m *Manifest) error {
 	}
 	defer tx.Rollback()
 	for _, key := range m.KVKeys {
+		// Manifests written before restores were limited to the chat's own rows may list others.
+		if !artifact.CursorChatKey(key, m.NewNativeID) {
+			continue
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM cursorDiskKV WHERE key = ?`, key); err != nil {
 			return err
 		}
@@ -217,4 +230,12 @@ func undoCursor(ctx context.Context, m *Manifest) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// shortKey names a row in an error without printing a whole blob hash or a long key.
+func shortKey(key string) string {
+	if len(key) > 48 {
+		return key[:48] + "…"
+	}
+	return key
 }

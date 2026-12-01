@@ -125,3 +125,19 @@ func TestTranscriptJSONL(t *testing.T) {
 		t.Fatalf("transcript = %#v", got)
 	}
 }
+
+func TestEveryWorkspaceRootIsKept(t *testing.T) {
+	events := Events(Document{SpoolID: "s1", Source: model.SourceCursor, Payload: map[string]any{
+		"hook_event_name": "beforeSubmitPrompt", "conversation_id": "c", "prompt": "hi",
+		"workspace_roots": []any{"/work/app", "/work/private"},
+	}}, false, 100)
+	if len(events) != 1 || events[0].Workspace != "/work/app" || len(events[0].Roots) != 2 || events[0].Roots[1] != "/work/private" {
+		t.Fatalf("events = %#v", events)
+	}
+	cwdOnly := Events(Document{SpoolID: "s2", Source: model.SourceCursor, Payload: map[string]any{
+		"hook_event_name": "beforeSubmitPrompt", "conversation_id": "c", "prompt": "hi", "cwd": "/work/app",
+	}}, false, 100)
+	if len(cwdOnly) != 1 || len(cwdOnly[0].Roots) != 1 || cwdOnly[0].Roots[0] != "/work/app" {
+		t.Fatalf("cwd only = %#v", cwdOnly)
+	}
+}
