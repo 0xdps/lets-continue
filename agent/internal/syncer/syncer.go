@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -106,7 +107,7 @@ func (e *Engine) Run(ctx context.Context) Report {
 	var rep Report
 	steps := []func(context.Context, *Report) error{e.PushEvents, e.PushArtifacts, e.PullEvents, e.PullArtifacts, e.PruneCopies}
 	for _, step := range steps {
-		if err := step(ctx, &rep); err != nil {
+		if err := guard(ctx, step, &rep); err != nil {
 			rep.fail(err)
 			if errors.Is(err, cloud.ErrUnauthorized) || ctx.Err() != nil {
 				break
@@ -115,6 +116,29 @@ func (e *Engine) Run(ctx context.Context) Report {
 	}
 	return rep
 }
+
+// guard runs one sync step, turning a panic into an error. Sync talks to a server and decodes
+// what other computers uploaded; a bug there must fail that cycle, not take down the background
+// agent, which also records chats and would otherwise crash again on every restart.
+func guard(ctx context.Context, step func(context.Context, *Report) error, rep *Report) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("sync step failed unexpectedly: %v", r)
+		}
+	}()
+	return step(ctx, rep)
+}
+
+// Server-assigned identifiers. Anything else in a listing is skipped instead of being used to
+// build a request, a log line or a path.
+var (
+	batchIDPattern  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	chatKeyPattern  = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	uploadIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+)
+
+// maxChunks matches the server's limit on chunks per artifact.
+const maxChunks = 128
 
 // ---- events ----
 
@@ -229,20 +253,28 @@ func (e *Engine) PullEvents(ctx context.Context, rep *Report) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if item.DeviceID != e.DeviceID {
+			// The listing is everything after the cursor, in order. A server that repeats or goes
+			// back would otherwise keep this loop going forever.
+			if item.ServerSeq <= cursor {
+				return fmt.Errorf("the server listed batch %d after %d: its event list is out of order", item.ServerSeq, cursor)
+			}
+			if !batchIDPattern.MatchString(item.BatchID) || !chatKeyPattern.MatchString(item.ChatKey) {
+				rep.BadBatches++
+				e.logf("skipping a batch with malformed identifiers at %d", item.ServerSeq)
+			} else if item.DeviceID != e.DeviceID {
 				n, err := e.pullBatch(ctx, item)
 				switch {
 				case err == nil:
 					rep.EventsPulled += n
 				case errors.Is(err, errNewer):
 					rep.NewerFormat++
-					e.logf("holding back batch %s and later ones: %v", item.BatchID[:12], err)
+					e.logf("holding back batch %s and later ones: %v", shortID(item.BatchID), err)
 					return nil
 				case errors.Is(err, errUnreadable):
 					rep.BadBatches++
-					e.logf("skipping unreadable batch %s: %v", item.BatchID[:12], err)
+					e.logf("skipping unreadable batch %s: %v", shortID(item.BatchID), err)
 				default:
-					return fmt.Errorf("pull batch %s: %w", item.BatchID[:12], err)
+					return fmt.Errorf("pull batch %s: %w", shortID(item.BatchID), err)
 				}
 			}
 			cursor = item.ServerSeq
@@ -449,6 +481,11 @@ func (e *Engine) PullArtifacts(ctx context.Context, rep *Report) error {
 	}
 	have := map[string]bool{}
 	for _, item := range list {
+		if !chatKeyPattern.MatchString(item.ChatKey) || !uploadIDPattern.MatchString(item.UploadID) || item.Chunks < 1 || item.Chunks > maxChunks || item.Size < 0 {
+			rep.BadBatches++
+			e.logf("skipping a chat listing with malformed identifiers")
+			continue
+		}
 		sealed, err := base64.StdEncoding.DecodeString(item.Meta)
 		if err != nil {
 			rep.BadBatches++
@@ -457,17 +494,17 @@ func (e *Engine) PullArtifacts(ctx context.Context, rep *Report) error {
 		plain, err := e.Key.Open(sealed, metaAAD(item.ChatKey, item.UploadID))
 		if errors.Is(err, crypt.ErrNewerFormat) {
 			rep.NewerFormat++
-			e.logf("holding back chat %s: %v", item.ChatKey[:8], err)
+			e.logf("holding back chat %s: %v", shortID(item.ChatKey), err)
 			continue
 		}
 		if err != nil {
 			rep.BadBatches++
-			e.logf("skipping chat %s: %v", item.ChatKey[:8], err)
+			e.logf("skipping chat %s: %v", shortID(item.ChatKey), err)
 			continue
 		}
 		if v := formatOf(plain); v > metaFormat {
 			rep.NewerFormat++
-			e.logf("holding back chat %s: saved with chat format %d by a newer LetsContinue", item.ChatKey[:8], v)
+			e.logf("holding back chat %s: saved with chat format %d by a newer LetsContinue", shortID(item.ChatKey), v)
 			continue
 		}
 		var m Meta
@@ -478,7 +515,7 @@ func (e *Engine) PullArtifacts(ctx context.Context, rep *Report) error {
 		// The chat key must be the one this metadata hashes to, or the server swapped entries.
 		if e.Key.ChatKey(m.Editor, m.NativeID) != item.ChatKey {
 			rep.BadBatches++
-			e.logf("skipping chat %s: its metadata does not match its key", item.ChatKey[:8])
+			e.logf("skipping chat %s: its metadata does not match its key", shortID(item.ChatKey))
 			continue
 		}
 		updated, _ := time.Parse(time.RFC3339Nano, item.UpdatedAt)
