@@ -134,11 +134,20 @@ jobs:
       - name: Publish extension to the VS Code Marketplace
         if: ${{ env.DRY_RUN == 'false' && vars.VS_MARKETPLACE_TRUSTED_PUBLISHING == 'true' }}
         working-directory: extension
-        run: npx vsce publish --oidc --skip-license --packagePath ../dist/letscontinue-${TAG#vx-}.vsix
+        # --skip-duplicate: a version already on the Marketplace is left alone, so a retry only does what's missing.
+        run: npx vsce publish --oidc --skip-duplicate --skip-license --packagePath ../dist/letscontinue-${TAG#vx-}.vsix
       - name: Publish extension to Open VSX
         if: ${{ env.DRY_RUN == 'false' && vars.OPEN_VSX_TRUSTED_PUBLISHING == 'true' }}
         working-directory: extension
         env:
           # Only until the pending registration on open-vsx.org is complete.
           OPEN_VSX_REGISTRATION_CODE: ${{ secrets.OPEN_VSX_REGISTRATION_CODE }}
-        run: npx ovsx publish --trusted-publishing ${OPEN_VSX_REGISTRATION_CODE:+--registrationCode "$OPEN_VSX_REGISTRATION_CODE"} --packagePath ../dist/letscontinue-${TAG#vx-}.vsix
+        run: |
+          args=(--trusted-publishing --skip-duplicate --packagePath "../dist/letscontinue-${TAG#vx-}.vsix")
+          # A pasted secret can carry a trailing newline or spaces, which would make the code not match.
+          code="$(printf '%s' "${OPEN_VSX_REGISTRATION_CODE}" | tr -d '[:space:]')"
+          if [ -n "${code}" ]; then
+            echo "Presenting the Open VSX registration code (${#code} characters)."
+            args+=(--registrationCode "${code}")
+          fi
+          npx ovsx --debug publish "${args[@]}"
