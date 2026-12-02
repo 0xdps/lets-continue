@@ -2,7 +2,7 @@
   "name": "letscontinue",
   "displayName": "LetsContinue",
   "description": "Continue your Cursor and VS Code AI chats on your other computers, end-to-end encrypted.",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "private": true,
   "publisher": "0xlabs-space",
   "license": "SEE LICENSE IN LICENSE",
@@ -20,6 +20,7 @@
   "bugs": {
     "url": "https://github.com/0xdps/lets-continue/issues"
   },
+  "qna": "https://github.com/0xdps/lets-continue/issues",
   "pricing": "Free",
   "engines": {
     "vscode": "^1.95.0"

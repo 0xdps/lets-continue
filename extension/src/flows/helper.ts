@@ -171,7 +171,7 @@ export class HelperUpdates implements vscode.Disposable {
     );
     if (pick === "Update") await vscode.commands.executeCommand("letscontinue.updateHelper");
     if (pick === "What's New") {
-      void vscode.env.openExternal(vscode.Uri.parse("https://github.com/0xdps/lets-continue/releases"));
+      void vscode.env.openExternal(vscode.Uri.parse(`https://github.com/0xdps/lets-continue/releases/tag/va-${release.version}`));
     }
   }
 

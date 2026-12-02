@@ -1,5 +1,7 @@
 # LetsContinue
 
+![LetsContinue: your AI chats, on every machine](https://raw.githubusercontent.com/0xdps/lets-continue/trunk/assets/banner.png)
+
 **Start a chat on one computer. Continue it on another.**
 
 LetsContinue saves your AI chats from Cursor and VS Code, encrypts them on your computer, and puts them back in the editor's own chat list on your other computers. Open the chat there and keep typing. The model sees the earlier turns.
