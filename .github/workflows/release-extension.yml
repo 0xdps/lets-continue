@@ -25,8 +25,9 @@ name: Release extension
 # token in preference to trusted publishing.
 #
 # Both trusted-publisher registrations require the GitHub environment "production", so the job runs
-# in it. Open VSX completes a pending registration on the first publish that presents its code: set
-# the secret OPEN_VSX_REGISTRATION_CODE until then, and delete it afterwards.
+# in it. Register them with the exact repository (copy and paste 0xdps/lets-continue: a zero, not the
+# letter O). Open VSX treats a repository it can't look up as private and leaves the entry pending
+# until a publish presents a registration code; a correct public repository needs none.
 #
 # Dry run: start this workflow by hand from the Actions tab (pick a branch) and leave publish_tag
 # empty. It does everything except publish, for the version in extension/package.json: checks, tests,
@@ -147,15 +148,4 @@ jobs:
       - name: Publish extension to Open VSX
         if: ${{ env.DRY_RUN == 'false' && vars.OPEN_VSX_TRUSTED_PUBLISHING == 'true' }}
         working-directory: extension
-        env:
-          # Only until the pending registration on open-vsx.org is complete.
-          OPEN_VSX_REGISTRATION_CODE: ${{ secrets.OPEN_VSX_REGISTRATION_CODE }}
-        run: |
-          args=(--trusted-publishing --skip-duplicate --packagePath "../dist/letscontinue-${TAG#vx-}.vsix")
-          # A pasted secret can carry a trailing newline or spaces, which would make the code not match.
-          code="$(printf '%s' "${OPEN_VSX_REGISTRATION_CODE}" | tr -d '[:space:]')"
-          if [ -n "${code}" ]; then
-            echo "Presenting the Open VSX registration code (${#code} characters)."
-            args+=(--registrationCode "${code}")
-          fi
-          npx ovsx --debug publish "${args[@]}"
+        run: npx ovsx publish --trusted-publishing --skip-duplicate --packagePath ../dist/letscontinue-${TAG#vx-}.vsix
