@@ -313,6 +313,20 @@ func Remove(dir, checksum string) error {
 	return err
 }
 
+// ValidChecksum reports whether s is an artifact checksum: 64 lowercase hex digits. A checksum
+// from synced metadata must pass before it is used in a file path.
+func ValidChecksum(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for _, c := range s {
+		if !('0' <= c && c <= '9' || 'a' <= c && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
 // Path is where an artifact with this checksum is stored.
 func Path(dir, checksum string) string {
 	return filepath.Join(dir, checksum+".json.gz")

@@ -42,6 +42,32 @@ func Retryable(err error) bool {
 	return !errors.Is(err, ErrUnauthorized) && !errors.Is(err, context.Canceled)
 }
 
+// ErrInsecureServer means the server address would send the device secret in the clear.
+var ErrInsecureServer = errors.New("the sync server must use https (plain http is allowed only for localhost)")
+
+// maxResponseBytes bounds what is read from one response. The largest legitimate one is a sealed
+// 8 MiB chunk or a listing of chats; anything far larger is refused instead of filling memory.
+const maxResponseBytes = 64 << 20
+
+// CheckServer reports whether base is a server address the device secret may be sent to: https,
+// or plain http to this computer for local development.
+func CheckServer(base string) error {
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" {
+		return fmt.Errorf("%w: %q is not a server address", ErrInsecureServer, base)
+	}
+	switch u.Scheme {
+	case "https":
+		return nil
+	case "http":
+		switch u.Hostname() {
+		case "localhost", "127.0.0.1", "::1":
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: %s", ErrInsecureServer, base)
+}
+
 type Client struct {
 	Base   string
 	Secret string // the device secret; empty before linking
@@ -53,6 +79,11 @@ func New(base, secret string) *Client {
 }
 
 func (c *Client) do(ctx context.Context, method, path string, headers map[string]string, body io.Reader, contentType string) ([]byte, error) {
+	// Also checked when linking; checked here too so an address saved by an older version is never
+	// used to send the secret over plain http.
+	if err := CheckServer(c.Base); err != nil {
+		return nil, err
+	}
 	req, err := http.NewRequestWithContext(ctx, method, c.Base+path, body)
 	if err != nil {
 		return nil, err
@@ -71,9 +102,12 @@ func (c *Client) do(ctx context.Context, method, path string, headers map[string
 		return nil, err
 	}
 	defer resp.Body.Close()
-	data, err := io.ReadAll(resp.Body)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(data) > maxResponseBytes {
+		return nil, fmt.Errorf("the server's response is larger than %d MiB", maxResponseBytes>>20)
 	}
 	if resp.StatusCode == http.StatusUnauthorized && c.Secret != "" {
 		return nil, ErrUnauthorized
@@ -188,7 +222,7 @@ type EventBatch struct {
 }
 
 func (c *Client) PutEvents(ctx context.Context, batchID, chatKey string, sealed []byte) error {
-	_, err := c.do(ctx, http.MethodPut, "/v1/events/"+batchID, map[string]string{"X-LC-Chat-Key": chatKey}, bytes.NewReader(sealed), "application/octet-stream")
+	_, err := c.do(ctx, http.MethodPut, "/v1/events/"+url.PathEscape(batchID), map[string]string{"X-LC-Chat-Key": chatKey}, bytes.NewReader(sealed), "application/octet-stream")
 	return err
 }
 
@@ -201,7 +235,7 @@ func (c *Client) ListEvents(ctx context.Context, after int64, limit int) ([]Even
 }
 
 func (c *Client) GetEvents(ctx context.Context, batchID string) ([]byte, error) {
-	return c.do(ctx, http.MethodGet, "/v1/events/"+batchID, nil, nil, "")
+	return c.do(ctx, http.MethodGet, "/v1/events/"+url.PathEscape(batchID), nil, nil, "")
 }
 
 // ---- artifacts ----
@@ -217,7 +251,7 @@ type RemoteArtifact struct {
 }
 
 func (c *Client) PutChunk(ctx context.Context, chatKey, uploadID string, n int, sealed []byte) error {
-	_, err := c.do(ctx, http.MethodPut, fmt.Sprintf("/v1/artifacts/%s/%s/%d", chatKey, uploadID, n), nil, bytes.NewReader(sealed), "application/octet-stream")
+	_, err := c.do(ctx, http.MethodPut, fmt.Sprintf("/v1/artifacts/%s/%s/%d", url.PathEscape(chatKey), url.PathEscape(uploadID), n), nil, bytes.NewReader(sealed), "application/octet-stream")
 	return err
 }
 
@@ -229,7 +263,7 @@ type Commit struct {
 }
 
 func (c *Client) Commit(ctx context.Context, chatKey string, req Commit) error {
-	return c.sendJSON(ctx, http.MethodPost, "/v1/artifacts/"+chatKey+"/commit", req, nil)
+	return c.sendJSON(ctx, http.MethodPost, "/v1/artifacts/"+url.PathEscape(chatKey)+"/commit", req, nil)
 }
 
 func (c *Client) ListArtifacts(ctx context.Context) ([]RemoteArtifact, error) {
@@ -241,10 +275,10 @@ func (c *Client) ListArtifacts(ctx context.Context) ([]RemoteArtifact, error) {
 }
 
 func (c *Client) GetChunk(ctx context.Context, chatKey, uploadID string, n int) ([]byte, error) {
-	return c.do(ctx, http.MethodGet, fmt.Sprintf("/v1/artifacts/%s/%s/%d", chatKey, uploadID, n), nil, nil, "")
+	return c.do(ctx, http.MethodGet, fmt.Sprintf("/v1/artifacts/%s/%s/%d", url.PathEscape(chatKey), url.PathEscape(uploadID), n), nil, nil, "")
 }
 
 func (c *Client) DeleteChat(ctx context.Context, chatKey string) error {
-	_, err := c.do(ctx, http.MethodDelete, "/v1/chats/"+chatKey, nil, nil, "")
+	_, err := c.do(ctx, http.MethodDelete, "/v1/chats/"+url.PathEscape(chatKey), nil, nil, "")
 	return err
 }

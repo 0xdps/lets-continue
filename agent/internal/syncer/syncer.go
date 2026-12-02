@@ -508,7 +508,7 @@ func (e *Engine) PullArtifacts(ctx context.Context, rep *Report) error {
 			continue
 		}
 		var m Meta
-		if json.Unmarshal(plain, &m) != nil || m.V != metaFormat || m.Editor == "" || m.NativeID == "" || m.Checksum == "" {
+		if json.Unmarshal(plain, &m) != nil || m.V != metaFormat || m.Editor == "" || m.NativeID == "" || !artifact.ValidChecksum(m.Checksum) {
 			rep.BadBatches++
 			continue
 		}
@@ -550,47 +550,67 @@ func (e *Engine) PullArtifacts(ctx context.Context, rep *Report) error {
 
 // Download fetches a remote chat's payload into the artifacts directory and verifies it. It
 // returns the checksum to restore from. A payload already on disk and valid is reused.
+//
+// What the listing says about the chat came from another computer, so it is checked before use:
+// the checksum names the file and must be a checksum, the payload must be exactly the size the
+// uploader declared (which bounds what is written to disk), and the file is verified in a private
+// temporary folder before it takes its place.
 func (e *Engine) Download(ctx context.Context, r store.RemoteArtifact) (string, error) {
+	if !artifact.ValidChecksum(r.Checksum) {
+		return "", fmt.Errorf("%w: the chat's checksum is malformed", errUnreadable)
+	}
+	if r.Chunks < 1 || r.Chunks > maxChunks || r.Size < 0 || r.Size > int64(r.Chunks)*chunkSize {
+		return "", fmt.Errorf("%w: the chat declares %d bytes in %d chunks", errUnreadable, r.Size, r.Chunks)
+	}
 	if artifact.Verify(e.ArtifactsDir, r.Checksum) == nil {
 		return r.Checksum, nil
 	}
 	if err := os.MkdirAll(e.ArtifactsDir, 0o700); err != nil {
 		return "", err
 	}
-	tmp, err := os.CreateTemp(e.ArtifactsDir, ".dl-*")
+	tmpDir, err := os.MkdirTemp(e.ArtifactsDir, ".dl-*")
 	if err != nil {
 		return "", err
 	}
-	defer os.Remove(tmp.Name())
+	defer os.RemoveAll(tmpDir)
+	path := artifact.Path(tmpDir, r.Checksum)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return "", err
+	}
+	var written int64
 	for n := 0; n < r.Chunks; n++ {
 		sealed, err := e.Client.GetChunk(ctx, r.ChatKey, r.UploadID, n)
 		if err != nil {
-			tmp.Close()
+			f.Close()
 			return "", err
 		}
 		plain, err := e.Key.Open(sealed, chunkAAD(r.ChatKey, r.UploadID, n))
 		if err != nil {
-			tmp.Close()
+			f.Close()
 			return "", fmt.Errorf("chunk %d: %w", n, err)
 		}
-		if _, err := tmp.Write(plain); err != nil {
-			tmp.Close()
+		if written+int64(len(plain)) > r.Size {
+			f.Close()
+			return "", fmt.Errorf("%w: the chat is larger than the %d bytes it declares", errUnreadable, r.Size)
+		}
+		if _, err := f.Write(plain); err != nil {
+			f.Close()
 			return "", err
 		}
+		written += int64(len(plain))
 	}
-	if err := tmp.Close(); err != nil {
+	if err := f.Close(); err != nil {
 		return "", err
 	}
-	if err := os.Chmod(tmp.Name(), 0o600); err != nil {
-		return "", err
+	if written != r.Size {
+		return "", fmt.Errorf("%w: the chat has %d bytes, not the %d it declares", errUnreadable, written, r.Size)
 	}
-	final := artifact.Path(e.ArtifactsDir, r.Checksum)
-	if err := os.Rename(tmp.Name(), final); err != nil {
-		return "", err
-	}
-	if err := artifact.Verify(e.ArtifactsDir, r.Checksum); err != nil {
-		os.Remove(final)
+	if err := artifact.Verify(tmpDir, r.Checksum); err != nil {
 		return "", fmt.Errorf("downloaded chat failed its integrity check: %w", err)
+	}
+	if err := os.Rename(path, artifact.Path(e.ArtifactsDir, r.Checksum)); err != nil {
+		return "", err
 	}
 	return r.Checksum, nil
 }

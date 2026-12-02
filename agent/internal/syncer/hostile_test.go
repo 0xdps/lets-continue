@@ -5,9 +5,13 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/0xdps/lets-continue/agent/internal/store"
 )
 
 // hostileServer answers listings with whatever the test gives it, as a broken or compromised
@@ -93,5 +97,44 @@ func TestAPanickingStepFailsTheCycleNotTheAgent(t *testing.T) {
 	}
 	if errors.Is(err, context.Canceled) {
 		t.Error("wrong error")
+	}
+}
+
+func TestDownloadChecksWhatTheListingClaims(t *testing.T) {
+	f := newFake()
+	srv := f.serve(t)
+	key := mustKey(t)
+	a, b := newMachine(t, srv, key, "dev_a"), newMachine(t, srv, key, "dev_b")
+	a.addArtifact(t, "n1", "t", []byte("conversation"), time.Now().Add(-time.Hour))
+	runOK(t, a)
+	runOK(t, b)
+	remote, _ := b.st.RemoteArtifacts(context.Background())
+	good := remote[0]
+
+	outside := filepath.Join(filepath.Dir(b.dir), "planted")
+	for name, r := range map[string]func(r *store.RemoteArtifact){
+		"a checksum that is a path":       func(r *store.RemoteArtifact) { r.Checksum = "../planted" },
+		"a checksum that is not hex":      func(r *store.RemoteArtifact) { r.Checksum = strings.Repeat("z", 64) },
+		"a declared size that is smaller": func(r *store.RemoteArtifact) { r.Size = good.Size - 1 },
+		"a declared size that is larger":  func(r *store.RemoteArtifact) { r.Size = good.Size + 1 },
+		"a size the chunks cannot hold":   func(r *store.RemoteArtifact) { r.Size = int64(r.Chunks)*chunkSize + 1 },
+		"too many chunks":                 func(r *store.RemoteArtifact) { r.Chunks = maxChunks + 1 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			bad := good
+			r(&bad)
+			if _, err := b.eng.Download(context.Background(), bad); err == nil {
+				t.Fatal("downloaded anyway")
+			}
+			if entries, _ := os.ReadDir(b.dir); len(entries) != 0 {
+				t.Errorf("a refused download must leave nothing behind: %v", entries)
+			}
+			if _, err := os.Stat(outside + ".json.gz"); err == nil {
+				t.Error("wrote outside the artifacts folder")
+			}
+		})
+	}
+	if _, err := b.eng.Download(context.Background(), good); err != nil {
+		t.Errorf("the genuine chat: %v", err)
 	}
 }
