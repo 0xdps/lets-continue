@@ -2,6 +2,7 @@ package install
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -96,5 +97,37 @@ func TestInstallReplacesTheOldLcName(t *testing.T) {
 	}
 	if c, _, _ := HookStatus(); !c {
 		t.Error("HookStatus must see the new hooks")
+	}
+}
+
+func TestHookCommandsQuoteTheirPath(t *testing.T) {
+	for path, want := range map[string]string{
+		"/Users/ada/.lc/bin/letscontinue":          "/Users/ada/.lc/bin/letscontinue",
+		"/Users/Ada Lovelace/.lc/bin/letscontinue": "'/Users/Ada Lovelace/.lc/bin/letscontinue'",
+		"/Users/o'brien/.lc/bin/letscontinue":      `'/Users/o'\''brien/.lc/bin/letscontinue'`,
+		"/tmp/$(touch pwned)/letscontinue":         "'/tmp/$(touch pwned)/letscontinue'",
+	} {
+		if got := shellQuote(path); got != want {
+			t.Errorf("shellQuote(%q) = %s, want %s", path, got, want)
+		}
+		// A quoted command is still recognised as ours, so a reinstall replaces it.
+		if cmd := shellQuote(path) + " hook --source cursor"; !hookCommand.MatchString(cmd) {
+			t.Errorf("not recognised: %s", cmd)
+		}
+	}
+}
+
+func TestAQuotedHookRunsFromAPathWithSpaces(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Ada Lovelace's Mac", "bin")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "letscontinue")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho \"ran $*\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command("/bin/sh", "-c", shellQuote(bin)+" hook --source cursor").CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "ran hook --source cursor" {
+		t.Errorf("hook through a shell: %q %v", out, err)
 	}
 }

@@ -21,8 +21,26 @@ const BinaryName = "letscontinue"
 // legacyBinaryName is what 0.1.x installed. Installing replaces it, and its hooks.
 const legacyBinaryName = "lc"
 
-// hookCommand matches our hook command inside a configured hook entry, under either name.
-var hookCommand = regexp.MustCompile(`(?:^|[/\s])(?:letscontinue|lc) hook(?:\s|$)`)
+// hookCommand matches our hook command inside a configured hook entry, under either name, with
+// the path quoted (see shellQuote) or not.
+var hookCommand = regexp.MustCompile(`(?:^|[/\s])(?:letscontinue|lc)['"]? hook(?:\s|$)`)
+
+// shellQuote returns path ready to use in a shell command. The editors run hook commands through a
+// shell, so a path with a space would break the hook, and other characters would be interpreted. A
+// path of only plain characters is left as it is, so existing hook entries stay the same.
+func shellQuote(path string) string {
+	plain := path != ""
+	for _, c := range path {
+		if !('a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || strings.ContainsRune("/._-+:@%=,", c)) {
+			plain = false
+			break
+		}
+	}
+	if plain {
+		return path
+	}
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+}
 
 var cursorEvents = []string{
 	"sessionStart",
@@ -82,10 +100,10 @@ func Install(lcHome, exePath string, withAgent bool) (Locations, error) {
 	if err != nil {
 		return Locations{}, err
 	}
-	if err := mergeCursor(locs.CursorHooks, dest+" hook --source cursor"); err != nil {
+	if err := mergeCursor(locs.CursorHooks, shellQuote(dest)+" hook --source cursor"); err != nil {
 		return locs, err
 	}
-	if err := writeVSCode(locs.VSCodeHooks, dest+" hook --source vscode"); err != nil {
+	if err := writeVSCode(locs.VSCodeHooks, shellQuote(dest)+" hook --source vscode"); err != nil {
 		return locs, err
 	}
 	if withAgent && runtime.GOOS == "darwin" {
