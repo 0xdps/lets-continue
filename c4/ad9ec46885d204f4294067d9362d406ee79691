@@ -1,0 +1,21 @@
+.github/workflows/release-extension.yml
+  s_e4871dc638a462::t_21379fbd576cde 27-38,43-47,57,62-63,71-72,77-84,128-131,141-144
+docs/RELEASING.md
+  s_e4871dc638a462::t_b378b4bb083b4b 20-21,56-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c4ad9ec46885d204f4294067d9362d406ee79691",
+  "prompts": {},
+  "sessions": {
+    "s_e4871dc638a462": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ef60eaae-ba3b-41ac-b091-ef63faec5f02",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
