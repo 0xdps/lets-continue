@@ -10,9 +10,16 @@ name: Release extension
 # carries the release key.
 #
 # This publishes the VSIX to a GitHub release here (never as the "latest" release, which is reserved
-# for helpers), then with VSCE_PAT and OVSX_PAT to the VS Code Marketplace and Open VSX (used by
-# Cursor). A token that is empty or still the placeholder REPLACE_ME skips that marketplace. The source
-# is this repository, so there is nothing else to publish.
+# for helpers), then to the VS Code Marketplace and Open VSX (used by Cursor). The source is this
+# repository, so there is nothing else to publish.
+#
+# VS Code Marketplace: Trusted Publishing (vsce publish --oidc). There is no token: GitHub proves the
+# run comes from this workflow, and the Marketplace accepts it because publisher 0xlabs-space has a
+# Trusted Publishing policy for 0xdps/lets-continue, workflow release-extension.yml, no environment.
+# The step runs only when the repository variable VS_MARKETPLACE_TRUSTED_PUBLISHING is "true", so
+# a release before the policy exists doesn't fail half-way.
+#
+# Open VSX: the OVSX_PAT secret. Empty or the placeholder REPLACE_ME skips it.
 #
 # Dry run: start this workflow by hand from the Actions tab (pick a branch). It does everything
 # except publish, for the version in extension/package.json: checks, tests, packages, and attaches the
@@ -24,12 +31,13 @@ on:
 
 permissions:
   contents: write
+  # Lets the job ask GitHub for an OIDC token, which the Marketplace exchanges for a short-lived credential.
+  id-token: write
 
 jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      VSCE_PAT: ${{ secrets.VSCE_PAT }}
       OVSX_PAT: ${{ secrets.OVSX_PAT }}
     steps:
       - uses: actions/checkout@v7
@@ -92,10 +100,10 @@ jobs:
           gh release create "${TAG}" dist/*.vsix \
             --title "LetsContinue Extension ${TAG#vx-}" --notes-file dist/notes.md --verify-tag --latest=false
       - name: Publish extension to the VS Code Marketplace
-        if: ${{ env.DRY_RUN == 'false' && env.VSCE_PAT != '' && env.VSCE_PAT != 'REPLACE_ME' }}
+        if: ${{ env.DRY_RUN == 'false' && vars.VS_MARKETPLACE_TRUSTED_PUBLISHING == 'true' }}
         working-directory: extension
-        run: npx vsce publish --skip-license --packagePath ../../dist/letscontinue-${TAG#vx-}.vsix
+        run: npx vsce publish --oidc --skip-license --packagePath ../dist/letscontinue-${TAG#vx-}.vsix
       - name: Publish extension to Open VSX
         if: ${{ env.DRY_RUN == 'false' && env.OVSX_PAT != '' && env.OVSX_PAT != 'REPLACE_ME' }}
         working-directory: extension
-        run: npx ovsx publish --packagePath ../../dist/letscontinue-${TAG#vx-}.vsix
+        run: npx ovsx publish --packagePath ../dist/letscontinue-${TAG#vx-}.vsix
