@@ -18,7 +18,7 @@ Releases are made from this repository by its workflows, started with `just rele
 1. Create the signing key: `node scripts/new-signing-key.mjs ~/letscontinue-agent-signing-key.pem`. It writes the private key there (mode 600, never printed) and the public key into `extension/src/releaseKey.ts`. Commit that file.
 2. `gh secret set AGENT_SIGNING_KEY < ~/letscontinue-agent-signing-key.pem`, then back the file up (a password manager) and remove it from disk.
 3. **VS Code Marketplace (Trusted Publishing, no token).** Azure DevOps retired the global access tokens the Marketplace used on 1 December 2026. Instead: on `marketplace.visualstudio.com/manage`, open publisher **0xlabs-space** → **Trusted Publishing** → **Create**, with repository owner `0xdps`, repository `lets-continue`, workflow `release-extension.yml`, and no environment. Then set the repository variable `VS_MARKETPLACE_TRUSTED_PUBLISHING` to `true` (`gh variable set VS_MARKETPLACE_TRUSTED_PUBLISHING --body true`). Until it is set, releases skip the Marketplace.
-4. **Open VSX:** the `OVSX_PAT` secret, a token from your user settings on open-vsx.org. While it holds the placeholder `REPLACE_ME`, releases skip Open VSX.
+4. **Open VSX (Trusted Publishing, no token).** On open-vsx.org, register a trusted publisher for the **0xlabs-space** namespace: repository `0xdps/lets-continue`, workflow `release-extension.yml`, no environment. Then `gh variable set OPEN_VSX_TRUSTED_PUBLISHING --body true`. Open VSX requires the very first publish of an extension to use a token, so publish the first version by hand (upload, or `npx ovsx publish` with a token on your own machine); releases after that need no token.
 
 Releases use the workflow's own token for GitHub, so nothing else is needed.
 

@@ -19,7 +19,10 @@ name: Release extension
 # The step runs only when the repository variable VS_MARKETPLACE_TRUSTED_PUBLISHING is "true", so
 # a release before the policy exists doesn't fail half-way.
 #
-# Open VSX: the OVSX_PAT secret. Empty or the placeholder REPLACE_ME skips it.
+# Open VSX: Trusted Publishing too (ovsx publish --trusted-publishing), with a trusted publisher for
+# this repository and workflow registered on the 0xlabs-space namespace. It runs only when the
+# repository variable OPEN_VSX_TRUSTED_PUBLISHING is "true". No OVSX_PAT is passed: ovsx would use a
+# token in preference to trusted publishing.
 #
 # Dry run: start this workflow by hand from the Actions tab (pick a branch). It does everything
 # except publish, for the version in extension/package.json: checks, tests, packages, and attaches the
@@ -31,14 +34,12 @@ on:
 
 permissions:
   contents: write
-  # Lets the job ask GitHub for an OIDC token, which the Marketplace exchanges for a short-lived credential.
+  # Lets the job ask GitHub for an OIDC token, which each marketplace exchanges for a short-lived credential.
   id-token: write
 
 jobs:
   release:
     runs-on: ubuntu-latest
-    env:
-      OVSX_PAT: ${{ secrets.OVSX_PAT }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -104,6 +105,6 @@ jobs:
         working-directory: extension
         run: npx vsce publish --oidc --skip-license --packagePath ../dist/letscontinue-${TAG#vx-}.vsix
       - name: Publish extension to Open VSX
-        if: ${{ env.DRY_RUN == 'false' && env.OVSX_PAT != '' && env.OVSX_PAT != 'REPLACE_ME' }}
+        if: ${{ env.DRY_RUN == 'false' && vars.OPEN_VSX_TRUSTED_PUBLISHING == 'true' }}
         working-directory: extension
-        run: npx ovsx publish --packagePath ../dist/letscontinue-${TAG#vx-}.vsix
+        run: npx ovsx publish --trusted-publishing --packagePath ../dist/letscontinue-${TAG#vx-}.vsix
