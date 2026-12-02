@@ -24,13 +24,27 @@ name: Release extension
 # repository variable OPEN_VSX_TRUSTED_PUBLISHING is "true". No OVSX_PAT is passed: ovsx would use a
 # token in preference to trusted publishing.
 #
-# Dry run: start this workflow by hand from the Actions tab (pick a branch). It does everything
-# except publish, for the version in extension/package.json: checks, tests, packages, and attaches the
-# VSIX and release notes to the run. Nothing is tagged, released or sent to a marketplace.
+# Both trusted-publisher registrations require the GitHub environment "production", so the job runs
+# in it. Open VSX completes a pending registration on the first publish that presents its code: set
+# the secret OPEN_VSX_REGISTRATION_CODE until then, and delete it afterwards.
+#
+# Dry run: start this workflow by hand from the Actions tab (pick a branch) and leave publish_tag
+# empty. It does everything except publish, for the version in extension/package.json: checks, tests,
+# packages, and attaches the VSIX and release notes to the run. Nothing is tagged, released or sent to
+# a marketplace.
+#
+# Publish an existing release: start it by hand with publish_tag set (e.g. vx-0.0.3). It builds that
+# tag and publishes it to the marketplaces, skipping the GitHub release if it exists. Use it when a
+# marketplace step failed or was switched off when the tag was pushed.
 on:
   push:
     tags: ["vx-[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
+    inputs:
+      publish_tag:
+        description: "Publish this existing release (vx-X.Y.Z) to the marketplaces. Empty: dry run."
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -40,10 +54,13 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    environment: production
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          # The tag to publish when started by hand with publish_tag; otherwise what triggered the run.
+          ref: ${{ inputs.publish_tag || github.ref }}
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -51,10 +68,20 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Work out what to release
+        env:
+          PUBLISH_TAG: ${{ inputs.publish_tag }}
         run: |
           if [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             echo "TAG=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
             echo "DRY_RUN=false" >> "$GITHUB_ENV"
+          elif [ -n "${PUBLISH_TAG}" ]; then
+            if ! [[ "${PUBLISH_TAG}" =~ ^vx-[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "publish_tag must be an existing vx-X.Y.Z tag, got '${PUBLISH_TAG}'" >&2
+              exit 1
+            fi
+            echo "TAG=${PUBLISH_TAG}" >> "$GITHUB_ENV"
+            echo "DRY_RUN=false" >> "$GITHUB_ENV"
+            echo "::notice::Publishing the existing release ${PUBLISH_TAG} to the marketplaces."
           else
             tag="vx-$(node -p "require('./extension/package.json').version")"
             echo "TAG=${tag}" >> "$GITHUB_ENV"
@@ -98,6 +125,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "The GitHub release ${TAG} exists already; publishing to the marketplaces only."
+            exit 0
+          fi
           gh release create "${TAG}" dist/*.vsix \
             --title "LetsContinue Extension ${TAG#vx-}" --notes-file dist/notes.md --verify-tag --latest=false
       - name: Publish extension to the VS Code Marketplace
@@ -107,4 +138,7 @@ jobs:
       - name: Publish extension to Open VSX
         if: ${{ env.DRY_RUN == 'false' && vars.OPEN_VSX_TRUSTED_PUBLISHING == 'true' }}
         working-directory: extension
-        run: npx ovsx publish --trusted-publishing --packagePath ../dist/letscontinue-${TAG#vx-}.vsix
+        env:
+          # Only until the pending registration on open-vsx.org is complete.
+          OPEN_VSX_REGISTRATION_CODE: ${{ secrets.OPEN_VSX_REGISTRATION_CODE }}
+        run: npx ovsx publish --trusted-publishing ${OPEN_VSX_REGISTRATION_CODE:+--registrationCode "$OPEN_VSX_REGISTRATION_CODE"} --packagePath ../dist/letscontinue-${TAG#vx-}.vsix

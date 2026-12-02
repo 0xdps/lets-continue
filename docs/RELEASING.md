@@ -17,8 +17,8 @@ Releases are made from this repository by its workflows, started with `just rele
 
 1. Create the signing key: `node scripts/new-signing-key.mjs ~/letscontinue-agent-signing-key.pem`. It writes the private key there (mode 600, never printed) and the public key into `extension/src/releaseKey.ts`. Commit that file.
 2. `gh secret set AGENT_SIGNING_KEY < ~/letscontinue-agent-signing-key.pem`, then back the file up (a password manager) and remove it from disk.
-3. **VS Code Marketplace (Trusted Publishing, no token).** Azure DevOps retired the global access tokens the Marketplace used on 1 December 2026. Instead: on `marketplace.visualstudio.com/manage`, open publisher **0xlabs-space** → **Trusted Publishing** → **Create**, with repository owner `0xdps`, repository `lets-continue`, workflow `release-extension.yml`, and no environment. Then set the repository variable `VS_MARKETPLACE_TRUSTED_PUBLISHING` to `true` (`gh variable set VS_MARKETPLACE_TRUSTED_PUBLISHING --body true`). Until it is set, releases skip the Marketplace.
-4. **Open VSX (Trusted Publishing, no token).** On open-vsx.org, register a trusted publisher for the **0xlabs-space** namespace: repository `0xdps/lets-continue`, workflow `release-extension.yml`, no environment. Then `gh variable set OPEN_VSX_TRUSTED_PUBLISHING --body true`. Open VSX requires the very first publish of an extension to use a token, so publish the first version by hand (upload, or `npx ovsx publish` with a token on your own machine); releases after that need no token.
+3. **VS Code Marketplace (Trusted Publishing, no token).** Azure DevOps retired the global access tokens the Marketplace used on 1 December 2026. Instead: on `marketplace.visualstudio.com/manage`, open publisher **0xlabs-space** → **Trusted Publishing** → **Create**, with repository owner `0xdps`, repository `lets-continue`, workflow `release-extension.yml`, and environment `production` (the release job runs in that GitHub environment). Then set the repository variable `VS_MARKETPLACE_TRUSTED_PUBLISHING` to `true` (`gh variable set VS_MARKETPLACE_TRUSTED_PUBLISHING --body true`). Until it is set, releases skip the Marketplace.
+4. **Open VSX (Trusted Publishing, no token).** On open-vsx.org, register a trusted publisher for the **0xlabs-space** namespace: repository `0xdps/lets-continue`, workflow `release-extension.yml`, environment `production`. Then `gh variable set OPEN_VSX_TRUSTED_PUBLISHING --body true`. A new registration stays pending until a publish presents its registration code: put the code in the secret `OPEN_VSX_REGISTRATION_CODE` for that first publish, then delete the secret. Open VSX requires the very first publish of an extension to use a token, so publish the first version by hand (upload, or `npx ovsx publish` with a token on your own machine); releases after that need no token.
 
 Releases use the workflow's own token for GitHub, so nothing else is needed.
 
@@ -52,6 +52,10 @@ The run's summary shows the release notes, and the helpers and checksums (or the
 1. Add a `## X.Y.Z` section to `agent/CHANGELOG.md`, written for people using LetsContinue, and set `agent/VERSION`. Merge to `trunk`.
 2. `just release-check agent X.Y.Z` (it changes nothing), then `just release agent X.Y.Z`. That tags `va-X.Y.Z` on what is on GitHub and pushes the tag. It refuses with uncommitted changes.
 3. `release-agent.yml` tests, builds `lc-darwin-arm64` and `lc-darwin-x64` reproducibly, writes and signs `lc-release.json`, and publishes the helpers, the manifest and checksums as this repository's latest release. It then checks that `releases/latest/download/lc-release.json` serves the new version. Within 12 hours every extension offers the update.
+
+## Publishing an existing release to the marketplaces
+
+If a marketplace step failed, or was switched off when the tag was pushed, run **Release extension** by hand with `publish_tag` set to the tag (for example `vx-0.0.3`): `gh workflow run "Release extension" -f publish_tag=vx-0.0.3`. It builds that tag, leaves the existing GitHub release alone and publishes to the marketplaces.
 
 ## Releasing the extension
 
