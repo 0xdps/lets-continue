@@ -136,6 +136,14 @@ jobs:
         working-directory: extension
         # --skip-duplicate: a version already on the Marketplace is left alone, so a retry only does what's missing.
         run: npx vsce publish --oidc --skip-duplicate --skip-license --packagePath ../dist/letscontinue-${TAG#vx-}.vsix
+      - name: Show the identity this run presents
+        # The claims the marketplaces match a trusted publisher against. The token is requested for a
+        # dummy audience, so it can't publish anything, and only its claims are printed.
+        if: ${{ env.DRY_RUN == 'false' }}
+        run: |
+          curl -fsS -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=letscontinue-diagnostics" \
+            | node -e 'const t = JSON.parse(require("fs").readFileSync(0)).value; const c = JSON.parse(Buffer.from(t.split(".")[1], "base64url")); for (const k of ["sub", "repository", "repository_id", "repository_owner", "repository_owner_id", "workflow", "workflow_ref", "job_workflow_ref", "environment", "event_name", "ref", "ref_type"]) console.log(`${k}: ${c[k]}`);'
       - name: Publish extension to Open VSX
         if: ${{ env.DRY_RUN == 'false' && vars.OPEN_VSX_TRUSTED_PUBLISHING == 'true' }}
         working-directory: extension
