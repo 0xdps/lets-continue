@@ -210,3 +210,46 @@ func TestProjectRulesFollowTheProjectNotThePath(t *testing.T) {
 		t.Errorf("projects = %+v", projects)
 	}
 }
+
+func TestRulesCoverEveryRootAndRemotePaths(t *testing.T) {
+	home := t.TempDir()
+	if err := config.EnsureDirs(home); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Default()
+	cfg.ExcludeGlobs = append(cfg.ExcludeGlobs, "**/private")
+	cfg.LocalOnlyProjects = []string{"github.com/acme/*"}
+	db, incoming, _, _, _ := config.Paths(home)
+	st, err := store.Open(db, "dev_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	here := t.TempDir()
+	for id, roots := range map[string]string{
+		// The second root of a multi-root workspace is excluded.
+		"multi": `["` + here + `","/home/me/private"]`,
+		// A Remote-SSH chat reports the remote machine's path, which has no git remote here.
+		"remote": `["/home/me/acme-billing"]`,
+		// A folder on this computer without a repository is checked normally.
+		"plain": `["` + here + `"]`,
+	} {
+		payload := `{"hook_event_name":"beforeSubmitPrompt","conversation_id":"` + id + `","prompt":"note","workspace_roots":` + roots + `}`
+		if _, err := spool.Write(incoming, model.SourceCursor, []byte(payload)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var log bytes.Buffer
+	if _, err := Once(context.Background(), home, cfg, st, &log); err != nil {
+		t.Fatal(err)
+	}
+	if events, _ := st.Events(context.Background(), "multi"); len(events) != 0 {
+		t.Error("a workspace with an excluded root must not be stored")
+	}
+	for id, want := range map[string]string{"remote": model.UploadLocalOnly, "plain": model.UploadEligible} {
+		events, _ := st.Events(context.Background(), id)
+		if len(events) == 0 || events[0].UploadState != want {
+			t.Errorf("%s: %+v, want %s", id, events, want)
+		}
+	}
+}

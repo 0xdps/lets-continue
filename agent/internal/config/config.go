@@ -25,7 +25,15 @@ type Config struct {
 	// example "github.com/acme/*". They follow the project to any machine, unlike the path globs.
 	ExcludeProjects   []string `json:"excludeProjects"`
 	LocalOnlyProjects []string `json:"localOnlyProjects"`
+	// UnknownWorkspaces is what happens to a chat whose folder the rules cannot be checked against:
+	// a remote folder (SSH, dev container, WSL), a folder not on this computer, or no folder. With
+	// rules of your own, such a chat stays local-only ("local-only", the default) unless this is
+	// "sync". Without rules of your own it syncs either way. See internal/policy.
+	UnknownWorkspaces string `json:"unknownWorkspaces,omitempty"`
 }
+
+// UnknownWorkspacesSync lets chats in folders the rules cannot be checked against sync.
+const UnknownWorkspacesSync = "sync"
 
 func Default() Config {
 	return Config{

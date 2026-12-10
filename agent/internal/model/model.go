@@ -57,13 +57,16 @@ func (c Capability) Merge(other Capability) Capability {
 
 // Event is one normalized conversation record ready for the local store.
 type Event struct {
-	SessionID    string
-	SourceIDE    string
-	Actor        string
-	Kind         string
-	Text         string
-	OccurredAt   time.Time
-	Workspace    string
+	SessionID  string
+	SourceIDE  string
+	Actor      string
+	Kind       string
+	Text       string
+	OccurredAt time.Time
+	Workspace  string
+	// Roots are every workspace root the editor reported, for the exclude and local-only rules.
+	// Workspace is the first. Local only: never stored or synced.
+	Roots        []string `json:"-"`
 	Signal       string
 	GenerationID string
 	Metadata     map[string]any

@@ -23,6 +23,9 @@ var (
 	ErrUnsupported = errors.New("the chat's format version is not supported for restore")
 	// ErrUndoReplaced means the restore updated an existing chat, so removing it would remove the chat.
 	ErrUndoReplaced = errors.New("this restore updated an existing chat and cannot be undone by removing it")
+	// ErrUnexpectedContent means the artifact holds something a capture never produces: data for
+	// another chat, a blob that does not match its key, or a malformed chat id. Nothing is written.
+	ErrUnexpectedContent = errors.New("the chat contains data LetsContinue does not write, so it was not restored")
 )
 
 // Options describe one restore.
@@ -67,6 +70,9 @@ func Restore(ctx context.Context, o Options) (*Result, error) {
 	}
 	if !artifact.IsSupported(meta.FormatVersion) {
 		return nil, fmt.Errorf("%w: %s", ErrUnsupported, meta.FormatVersion)
+	}
+	if !artifact.ValidNativeID(meta.NativeID) {
+		return nil, fmt.Errorf("%w: chat id %q", ErrUnexpectedContent, meta.NativeID)
 	}
 	running, err := checkRunning(o.Target.UserDir)
 	if err != nil {

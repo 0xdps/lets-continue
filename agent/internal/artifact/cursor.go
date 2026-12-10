@@ -2,6 +2,7 @@ package artifact
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
@@ -22,6 +23,38 @@ var cursorSupported = map[int]bool{18: true}
 // cursorPrefixes are the per-chat row families that restore needs. File-edit state
 // (ofsContent, codeBlockPartialInlineDiffFates) is machine-specific and deliberately left out.
 var cursorPrefixes = []string{"bubbleId:", "checkpointId:", "composerConvHeaders:"}
+
+const cursorBlobPrefix = "agentKv:blob:"
+
+// CursorChatKey reports whether key is one of the rows ReadCursor captures for the chat id: its
+// composerData and diagnostic rows, and its bubbleId, checkpointId and composerConvHeaders rows.
+// A restore writes only these, plus blobs, so an artifact cannot write or replace another chat's
+// rows, even one sealed by a linked computer that was compromised.
+func CursorChatKey(key, id string) bool {
+	if !ValidNativeID(id) {
+		return false
+	}
+	if key == "composerData:"+id || key == "composerRootWriterDiagnostic:"+id {
+		return true
+	}
+	for _, prefix := range cursorPrefixes {
+		if strings.HasPrefix(key, prefix+id+":") {
+			return true
+		}
+	}
+	return false
+}
+
+// CursorBlobOK reports whether a blob row is genuine content-addressed data: its key is
+// "agentKv:blob:" and the SHA-256 of its value, as Cursor writes them.
+func CursorBlobOK(key string, value []byte) bool {
+	hash, ok := strings.CutPrefix(key, cursorBlobPrefix)
+	if !ok || len(hash) != sha256.Size*2 {
+		return false
+	}
+	sum := sha256.Sum256(value)
+	return hash == hex.EncodeToString(sum[:])
+}
 
 // CursorRef identifies one chat in Cursor's global database.
 type CursorRef struct {
@@ -124,6 +157,7 @@ func ReadCursor(ctx context.Context, userDir, composerID string, open Open) erro
 		return err
 	}
 	meta.Workspace = workspaceFolder(userDir, workspaceID)
+	meta.Folders = WorkspaceFolders(userDir, workspaceID)
 
 	stateRefs, err := decodeState(composer.ConversationData)
 	if err != nil {
@@ -217,7 +251,7 @@ func decodeState(state string) ([][]byte, error) {
 	return references(raw, 0), nil
 }
 
-func blobKey(ref []byte) string { return "agentKv:blob:" + hex.EncodeToString(ref) }
+func blobKey(ref []byte) string { return cursorBlobPrefix + hex.EncodeToString(ref) }
 
 func keyRangeHasRows(ctx context.Context, tx *sql.Tx, prefix string) (bool, error) {
 	var one int
@@ -305,4 +339,121 @@ func workspaceFolder(userDir, workspaceID string) string {
 		return ""
 	}
 	return u.Path
+}
+
+// WorkspaceFolders lists every folder of an editor workspace, from its workspace.json: the folder
+// of a folder window, or each folder a multi-root .code-workspace file names. A folder that is not
+// a local file is returned as its URI, so the rules can tell it is not on this computer. The list
+// is empty when the workspace cannot be read.
+func WorkspaceFolders(userDir, workspaceID string) []string {
+	if workspaceID == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(filepath.Join(userDir, "workspaceStorage", workspaceID, "workspace.json"))
+	if err != nil {
+		return nil
+	}
+	var w struct {
+		Folder    string `json:"folder"`
+		Workspace string `json:"workspace"`
+	}
+	if json.Unmarshal(raw, &w) != nil {
+		return nil
+	}
+	if w.Folder != "" {
+		return []string{fileURIPath(w.Folder)}
+	}
+	if w.Workspace != "" {
+		return codeWorkspaceFolders(w.Workspace)
+	}
+	return nil
+}
+
+// fileURIPath turns a local file URI into a path and leaves any other URI as it is.
+func fileURIPath(uri string) string {
+	u, err := url.Parse(uri)
+	if err != nil || u.Scheme != "file" || (u.Host != "" && u.Host != "localhost") {
+		return uri
+	}
+	return u.Path
+}
+
+// codeWorkspaceFolders reads the folders of a .code-workspace file. Entries have a "path",
+// relative to the file or absolute, or a "uri". A file that cannot be read gives no folders.
+func codeWorkspaceFolders(workspaceURI string) []string {
+	file := fileURIPath(workspaceURI)
+	if strings.Contains(file, "://") {
+		return []string{workspaceURI} // a remote workspace file
+	}
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return nil
+	}
+	var ws struct {
+		Folders []struct {
+			Path string `json:"path"`
+			URI  string `json:"uri"`
+		} `json:"folders"`
+	}
+	if json.Unmarshal(stripJSONC(raw), &ws) != nil {
+		return nil
+	}
+	var out []string
+	for _, f := range ws.Folders {
+		switch {
+		case f.URI != "":
+			out = append(out, fileURIPath(f.URI))
+		case filepath.IsAbs(f.Path):
+			out = append(out, filepath.Clean(f.Path))
+		case f.Path != "":
+			out = append(out, filepath.Join(filepath.Dir(file), f.Path))
+		}
+	}
+	return out
+}
+
+// stripJSONC removes the comments and trailing commas that .code-workspace files allow, leaving
+// strings untouched.
+func stripJSONC(in []byte) []byte {
+	out := make([]byte, 0, len(in))
+	for i := 0; i < len(in); i++ {
+		c := in[i]
+		switch {
+		case c == '"':
+			start := i
+			for i++; i < len(in) && in[i] != '"'; i++ {
+				if in[i] == '\\' {
+					i++
+				}
+			}
+			end := i + 1
+			if end > len(in) {
+				end = len(in)
+			}
+			out = append(out, in[start:end]...)
+		case c == '/' && i+1 < len(in) && in[i+1] == '/':
+			for i < len(in) && in[i] != '\n' {
+				i++
+			}
+			if i < len(in) {
+				out = append(out, '\n')
+			}
+		case c == '/' && i+1 < len(in) && in[i+1] == '*':
+			for i += 2; i+1 < len(in) && !(in[i] == '*' && in[i+1] == '/'); i++ {
+			}
+			i++
+		case c == ',':
+			j := i + 1
+			for j < len(in) && (in[j] == ' ' || in[j] == '\t' || in[j] == '\n' || in[j] == '\r') {
+				j++
+			}
+			if j < len(in) && (in[j] == '}' || in[j] == ']') {
+				continue
+			}
+			out = append(out, c)
+		default:
+			out = append(out, c)
+		}
+	}
+	return out
 }

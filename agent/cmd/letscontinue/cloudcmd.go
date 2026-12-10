@@ -106,6 +106,9 @@ func linkMachine(ctx context.Context, o linkOptions, ui linkUI) (linkResult, err
 		label = device.Label
 	}
 	base := serverURL(o.server)
+	if err := cloud.CheckServer(base); err != nil {
+		return linkResult{}, err
+	}
 
 	var secretRaw [32]byte
 	if _, err := rand.Read(secretRaw[:]); err != nil {

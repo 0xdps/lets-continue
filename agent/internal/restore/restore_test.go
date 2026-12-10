@@ -645,3 +645,114 @@ func TestReplaceUpdatesAVSCodeChatInPlace(t *testing.T) {
 		t.Fatalf("index after replace = %v", entries)
 	}
 }
+
+// ---- artifacts that a capture never produces ----
+
+const otherComposer = "dddddddd-3333-4333-8333-dddddddddddd"
+
+// craftedCursor saves an artifact with the given rows, as a linked computer that was compromised
+// could seal and upload one. It returns its checksum.
+func craftedCursor(t *testing.T, dir, nativeID string, entries ...artifact.Entry) string {
+	t.Helper()
+	w, err := artifact.NewWriter(dir, artifact.Meta{Editor: artifact.EditorCursor, NativeID: nativeID, FormatVersion: "cursor-composer/18", Supported: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if err := w.Add(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := w.Commit()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.Checksum
+}
+
+func composerEntry(id string) artifact.Entry {
+	raw, _ := json.Marshal(map[string]any{"_v": 18, "composerId": id, "name": "Crafted", "createdAt": 1700000000000, "lastUpdatedAt": 1700000005000})
+	return artifact.Entry{Kind: artifact.KindKV, Key: "composerData:" + id, Value: raw, Text: true}
+}
+
+func TestRestoreCursorRefusesArtifactsACaptureNeverMakes(t *testing.T) {
+	fakeRunning(t, false)
+	user := []byte(`{"role":"user","content":"hello"}`)
+	cases := map[string]struct {
+		id      string
+		entries []artifact.Entry
+	}{
+		"a row of another chat": {oldComposer, []artifact.Entry{
+			composerEntry(oldComposer),
+			{Kind: artifact.KindKV, Key: "composerData:" + otherComposer, Value: []byte(`{"name":"planted"}`), Text: true},
+		}},
+		"a row outside the chat's families": {oldComposer, []artifact.Entry{
+			composerEntry(oldComposer),
+			{Kind: artifact.KindKV, Key: "src.vs.platform.reactivestorage.browser.reactiveStorageServiceImpl.persistentStorage.applicationUser", Value: []byte(`{}`), Text: true},
+		}},
+		"a blob that does not match its key": {oldComposer, []artifact.Entry{
+			composerEntry(oldComposer),
+			{Kind: artifact.KindKV, Key: "agentKv:blob:" + hex.EncodeToString(hashOf(user)), Value: []byte(`{"role":"user","content":"replaced"}`)},
+		}},
+		"an empty chat id":   {"", []artifact.Entry{composerEntry("")}},
+		"a one-letter id":    {"a", []artifact.Entry{composerEntry("a")}},
+		"an id with a colon": {"cccccccc-2222-4222-8222-ccccccccccc:", []artifact.Entry{composerEntry("x")}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			userDir := cursorUserDir(t, 18)
+			db := openDB(t, filepath.Join(userDir, "globalStorage", "state.vscdb"))
+			mustExec(t, db, `INSERT INTO cursorDiskKV(key,value) VALUES(?,?)`, "composerData:"+otherComposer, `{"name":"theirs"}`)
+			before, headersBefore := cursorRows(t, userDir)
+			dir := t.TempDir()
+			sum := craftedCursor(t, dir, c.id, c.entries...)
+			_, err := Restore(context.Background(), Options{ArtifactsDir: dir, RestoresDir: t.TempDir(), Checksum: sum, Folder: "/work/app",
+				Target: artifact.Source{Editor: artifact.EditorCursor, UserDir: userDir}})
+			if !errors.Is(err, ErrUnexpectedContent) {
+				t.Fatalf("err = %v", err)
+			}
+			after, headersAfter := cursorRows(t, userDir)
+			if len(after) != len(before) || len(headersAfter) != len(headersBefore) {
+				t.Errorf("a refused restore must write nothing: rows %d->%d, headers %d->%d", len(before), len(after), len(headersBefore), len(headersAfter))
+			}
+			for k, v := range before {
+				if !bytes.Equal(after[k], v) {
+					t.Errorf("row %s changed", k)
+				}
+			}
+		})
+	}
+}
+
+func TestUndoCursorLeavesOtherChatsAloneEvenWithAnOldManifest(t *testing.T) {
+	fakeRunning(t, false)
+	userDir := cursorUserDir(t, 18)
+	db := openDB(t, filepath.Join(userDir, "globalStorage", "state.vscdb"))
+	mustExec(t, db, `INSERT INTO cursorDiskKV(key,value) VALUES(?,?)`, "composerData:"+otherComposer, `{"name":"theirs"}`)
+	sum, artifacts := cursorChecksum(t, userDir)
+	restores := t.TempDir()
+	res, err := Restore(context.Background(), Options{ArtifactsDir: artifacts, RestoresDir: restores, Checksum: sum, Folder: "/work/app",
+		Target: artifact.Source{Editor: artifact.EditorCursor, UserDir: userDir}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A manifest from before restores were limited could list another chat's row.
+	m, err := loadManifest(restores, res.RestoreID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.KVKeys = append(m.KVKeys, "composerData:"+otherComposer, "composerData:"+oldComposer)
+	if _, err := saveManifest(restores, m); err != nil {
+		t.Fatal(err)
+	}
+	if err := Undo(context.Background(), restores, res.RestoreID); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := cursorRows(t, userDir)
+	if string(after["composerData:"+otherComposer]) != `{"name":"theirs"}` || after["composerData:"+oldComposer] == nil {
+		t.Errorf("undo touched rows that are not the restored chat's")
+	}
+	if after["composerData:"+res.NewNativeID] != nil {
+		t.Errorf("undo left the restored chat")
+	}
+}

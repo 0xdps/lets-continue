@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -106,7 +107,7 @@ func (e *Engine) Run(ctx context.Context) Report {
 	var rep Report
 	steps := []func(context.Context, *Report) error{e.PushEvents, e.PushArtifacts, e.PullEvents, e.PullArtifacts, e.PruneCopies}
 	for _, step := range steps {
-		if err := step(ctx, &rep); err != nil {
+		if err := guard(ctx, step, &rep); err != nil {
 			rep.fail(err)
 			if errors.Is(err, cloud.ErrUnauthorized) || ctx.Err() != nil {
 				break
@@ -115,6 +116,29 @@ func (e *Engine) Run(ctx context.Context) Report {
 	}
 	return rep
 }
+
+// guard runs one sync step, turning a panic into an error. Sync talks to a server and decodes
+// what other computers uploaded; a bug there must fail that cycle, not take down the background
+// agent, which also records chats and would otherwise crash again on every restart.
+func guard(ctx context.Context, step func(context.Context, *Report) error, rep *Report) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("sync step failed unexpectedly: %v", r)
+		}
+	}()
+	return step(ctx, rep)
+}
+
+// Server-assigned identifiers. Anything else in a listing is skipped instead of being used to
+// build a request, a log line or a path.
+var (
+	batchIDPattern  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	chatKeyPattern  = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	uploadIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+)
+
+// maxChunks matches the server's limit on chunks per artifact.
+const maxChunks = 128
 
 // ---- events ----
 
@@ -229,20 +253,28 @@ func (e *Engine) PullEvents(ctx context.Context, rep *Report) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if item.DeviceID != e.DeviceID {
+			// The listing is everything after the cursor, in order. A server that repeats or goes
+			// back would otherwise keep this loop going forever.
+			if item.ServerSeq <= cursor {
+				return fmt.Errorf("the server listed batch %d after %d: its event list is out of order", item.ServerSeq, cursor)
+			}
+			if !batchIDPattern.MatchString(item.BatchID) || !chatKeyPattern.MatchString(item.ChatKey) {
+				rep.BadBatches++
+				e.logf("skipping a batch with malformed identifiers at %d", item.ServerSeq)
+			} else if item.DeviceID != e.DeviceID {
 				n, err := e.pullBatch(ctx, item)
 				switch {
 				case err == nil:
 					rep.EventsPulled += n
 				case errors.Is(err, errNewer):
 					rep.NewerFormat++
-					e.logf("holding back batch %s and later ones: %v", item.BatchID[:12], err)
+					e.logf("holding back batch %s and later ones: %v", shortID(item.BatchID), err)
 					return nil
 				case errors.Is(err, errUnreadable):
 					rep.BadBatches++
-					e.logf("skipping unreadable batch %s: %v", item.BatchID[:12], err)
+					e.logf("skipping unreadable batch %s: %v", shortID(item.BatchID), err)
 				default:
-					return fmt.Errorf("pull batch %s: %w", item.BatchID[:12], err)
+					return fmt.Errorf("pull batch %s: %w", shortID(item.BatchID), err)
 				}
 			}
 			cursor = item.ServerSeq
@@ -449,6 +481,11 @@ func (e *Engine) PullArtifacts(ctx context.Context, rep *Report) error {
 	}
 	have := map[string]bool{}
 	for _, item := range list {
+		if !chatKeyPattern.MatchString(item.ChatKey) || !uploadIDPattern.MatchString(item.UploadID) || item.Chunks < 1 || item.Chunks > maxChunks || item.Size < 0 {
+			rep.BadBatches++
+			e.logf("skipping a chat listing with malformed identifiers")
+			continue
+		}
 		sealed, err := base64.StdEncoding.DecodeString(item.Meta)
 		if err != nil {
 			rep.BadBatches++
@@ -457,28 +494,28 @@ func (e *Engine) PullArtifacts(ctx context.Context, rep *Report) error {
 		plain, err := e.Key.Open(sealed, metaAAD(item.ChatKey, item.UploadID))
 		if errors.Is(err, crypt.ErrNewerFormat) {
 			rep.NewerFormat++
-			e.logf("holding back chat %s: %v", item.ChatKey[:8], err)
+			e.logf("holding back chat %s: %v", shortID(item.ChatKey), err)
 			continue
 		}
 		if err != nil {
 			rep.BadBatches++
-			e.logf("skipping chat %s: %v", item.ChatKey[:8], err)
+			e.logf("skipping chat %s: %v", shortID(item.ChatKey), err)
 			continue
 		}
 		if v := formatOf(plain); v > metaFormat {
 			rep.NewerFormat++
-			e.logf("holding back chat %s: saved with chat format %d by a newer LetsContinue", item.ChatKey[:8], v)
+			e.logf("holding back chat %s: saved with chat format %d by a newer LetsContinue", shortID(item.ChatKey), v)
 			continue
 		}
 		var m Meta
-		if json.Unmarshal(plain, &m) != nil || m.V != metaFormat || m.Editor == "" || m.NativeID == "" || m.Checksum == "" {
+		if json.Unmarshal(plain, &m) != nil || m.V != metaFormat || m.Editor == "" || m.NativeID == "" || !artifact.ValidChecksum(m.Checksum) {
 			rep.BadBatches++
 			continue
 		}
 		// The chat key must be the one this metadata hashes to, or the server swapped entries.
 		if e.Key.ChatKey(m.Editor, m.NativeID) != item.ChatKey {
 			rep.BadBatches++
-			e.logf("skipping chat %s: its metadata does not match its key", item.ChatKey[:8])
+			e.logf("skipping chat %s: its metadata does not match its key", shortID(item.ChatKey))
 			continue
 		}
 		updated, _ := time.Parse(time.RFC3339Nano, item.UpdatedAt)
@@ -513,47 +550,67 @@ func (e *Engine) PullArtifacts(ctx context.Context, rep *Report) error {
 
 // Download fetches a remote chat's payload into the artifacts directory and verifies it. It
 // returns the checksum to restore from. A payload already on disk and valid is reused.
+//
+// What the listing says about the chat came from another computer, so it is checked before use:
+// the checksum names the file and must be a checksum, the payload must be exactly the size the
+// uploader declared (which bounds what is written to disk), and the file is verified in a private
+// temporary folder before it takes its place.
 func (e *Engine) Download(ctx context.Context, r store.RemoteArtifact) (string, error) {
+	if !artifact.ValidChecksum(r.Checksum) {
+		return "", fmt.Errorf("%w: the chat's checksum is malformed", errUnreadable)
+	}
+	if r.Chunks < 1 || r.Chunks > maxChunks || r.Size < 0 || r.Size > int64(r.Chunks)*chunkSize {
+		return "", fmt.Errorf("%w: the chat declares %d bytes in %d chunks", errUnreadable, r.Size, r.Chunks)
+	}
 	if artifact.Verify(e.ArtifactsDir, r.Checksum) == nil {
 		return r.Checksum, nil
 	}
 	if err := os.MkdirAll(e.ArtifactsDir, 0o700); err != nil {
 		return "", err
 	}
-	tmp, err := os.CreateTemp(e.ArtifactsDir, ".dl-*")
+	tmpDir, err := os.MkdirTemp(e.ArtifactsDir, ".dl-*")
 	if err != nil {
 		return "", err
 	}
-	defer os.Remove(tmp.Name())
+	defer os.RemoveAll(tmpDir)
+	path := artifact.Path(tmpDir, r.Checksum)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return "", err
+	}
+	var written int64
 	for n := 0; n < r.Chunks; n++ {
 		sealed, err := e.Client.GetChunk(ctx, r.ChatKey, r.UploadID, n)
 		if err != nil {
-			tmp.Close()
+			f.Close()
 			return "", err
 		}
 		plain, err := e.Key.Open(sealed, chunkAAD(r.ChatKey, r.UploadID, n))
 		if err != nil {
-			tmp.Close()
+			f.Close()
 			return "", fmt.Errorf("chunk %d: %w", n, err)
 		}
-		if _, err := tmp.Write(plain); err != nil {
-			tmp.Close()
+		if written+int64(len(plain)) > r.Size {
+			f.Close()
+			return "", fmt.Errorf("%w: the chat is larger than the %d bytes it declares", errUnreadable, r.Size)
+		}
+		if _, err := f.Write(plain); err != nil {
+			f.Close()
 			return "", err
 		}
+		written += int64(len(plain))
 	}
-	if err := tmp.Close(); err != nil {
+	if err := f.Close(); err != nil {
 		return "", err
 	}
-	if err := os.Chmod(tmp.Name(), 0o600); err != nil {
-		return "", err
+	if written != r.Size {
+		return "", fmt.Errorf("%w: the chat has %d bytes, not the %d it declares", errUnreadable, written, r.Size)
 	}
-	final := artifact.Path(e.ArtifactsDir, r.Checksum)
-	if err := os.Rename(tmp.Name(), final); err != nil {
-		return "", err
-	}
-	if err := artifact.Verify(e.ArtifactsDir, r.Checksum); err != nil {
-		os.Remove(final)
+	if err := artifact.Verify(tmpDir, r.Checksum); err != nil {
 		return "", fmt.Errorf("downloaded chat failed its integrity check: %w", err)
+	}
+	if err := os.Rename(path, artifact.Path(e.ArtifactsDir, r.Checksum)); err != nil {
+		return "", err
 	}
 	return r.Checksum, nil
 }
