@@ -23,9 +23,12 @@ var (
 	ErrUnsupported = errors.New("the chat's format version is not supported for restore")
 	// ErrUndoReplaced means the restore updated an existing chat, so removing it would remove the chat.
 	ErrUndoReplaced = errors.New("this restore updated an existing chat and cannot be undone by removing it")
+	// ErrLocalChatDeleted means an incoming update would recreate a deleted chat.
+	ErrLocalChatDeleted = errors.New("the local chat was deleted, so the incoming copy was left alone")
 	// ErrUnexpectedContent means the artifact holds something a capture never produces: data for
 	// another chat, a blob that does not match its key, or a malformed chat id. Nothing is written.
 	ErrUnexpectedContent = errors.New("the chat contains data LetsContinue does not write, so it was not restored")
+	errLocalChatChanged  = errors.New("the local chat changed while the update was waiting")
 )
 
 // Options describe one restore.
@@ -38,8 +41,9 @@ type Options struct {
 	// ReplaceID, when set, is an existing chat in the target editor whose content is replaced by
 	// this artifact, keeping its id: how a newer copy from another machine updates a chat in place.
 	// Without it the chat is added as a new chat and nothing is overwritten.
-	ReplaceID string
-	Now       func() time.Time
+	ReplaceID       string
+	ReplaceChecksum string // fingerprint of the captured local version the incoming chat continues from
+	Now             func() time.Time
 }
 
 // Result describes a finished restore.
@@ -55,10 +59,63 @@ type Result struct {
 // checkRunning is a variable so tests can fake the process check.
 var checkRunning = Running
 
-// Restore writes the chat into the target editor as a new chat. It refuses while the editor is
-// running, for an untested format version, and when the folder is unknown to the editor. Nothing
-// is written unless the artifact's checksum verifies.
+// Restore writes a chat into a closed editor. If a queued replacement has since diverged, the
+// incoming chat is saved as a separate copy. Missing chats are never recreated by a replacement.
 func Restore(ctx context.Context, o Options) (*Result, error) {
+	if o.ReplaceID != "" && (!artifact.ValidNativeID(o.ReplaceID) || !artifact.ValidChecksum(o.ReplaceChecksum)) {
+		return nil, errors.New("the queued update has no valid local version to compare against; sync again to prepare it")
+	}
+	res, err := restoreChat(ctx, o)
+	if errors.Is(err, errLocalChatChanged) {
+		o.ReplaceID = ""
+		return restoreChat(ctx, o)
+	}
+	return res, err
+}
+
+func compareLocalChat(expected string, read func(artifact.Open) error) error {
+	sum, err := artifact.ReadChecksum(read)
+	switch {
+	case errors.Is(err, artifact.ErrNotFound):
+		return ErrLocalChatDeleted
+	case errors.Is(err, artifact.ErrEmpty):
+		return errLocalChatChanged
+	case err != nil:
+		return fmt.Errorf("could not verify the local chat before replacing it: %w", err)
+	case sum != expected:
+		return errLocalChatChanged
+	}
+	return nil
+}
+
+// CheckLocalChat checks that a known local chat still exists before restoring a conflict copy.
+func CheckLocalChat(ctx context.Context, target artifact.Source, id string) error {
+	if target.Editor == artifact.EditorVSCode {
+		_, err := findVSCodeSession(target.UserDir, id)
+		return err
+	}
+	err := artifact.ReadCursor(ctx, target.UserDir, id, func(artifact.Meta) (artifact.Sink, error) {
+		return nil, artifact.ErrSkip
+	})
+	switch {
+	case errors.Is(err, artifact.ErrNotFound):
+		return ErrLocalChatDeleted
+	case errors.Is(err, artifact.ErrEmpty), errors.Is(err, artifact.ErrSkip):
+		return nil
+	default:
+		return err
+	}
+}
+
+func requireClosed(target artifact.Source) error {
+	running, err := checkRunning(target.UserDir)
+	if err == nil && running {
+		return fmt.Errorf("%w: quit %s completely, then run the restore again", ErrEditorRunning, target.Product)
+	}
+	return err
+}
+
+func restoreChat(ctx context.Context, o Options) (*Result, error) {
 	r, err := artifact.OpenReader(o.ArtifactsDir, o.Checksum)
 	if err != nil {
 		return nil, err
@@ -74,12 +131,8 @@ func Restore(ctx context.Context, o Options) (*Result, error) {
 	if !artifact.ValidNativeID(meta.NativeID) {
 		return nil, fmt.Errorf("%w: chat id %q", ErrUnexpectedContent, meta.NativeID)
 	}
-	running, err := checkRunning(o.Target.UserDir)
-	if err != nil {
+	if err := requireClosed(o.Target); err != nil {
 		return nil, err
-	}
-	if running {
-		return nil, fmt.Errorf("%w: quit %s completely, then run the restore again", ErrEditorRunning, o.Target.Product)
 	}
 	wsID, err := WorkspaceDir(o.Target.UserDir, o.Folder)
 	if err != nil {

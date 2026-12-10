@@ -120,6 +120,41 @@ func (s *Store) SetChatVersion(ctx context.Context, editor, nativeID string, v C
 	return putVersion(ctx, s.db, editor, nativeID, v)
 }
 
+// RecordRestoredVersion assigns the incoming version and, on a conflict, splits off the local copy
+// in the same transaction so a sync can see both conversations.
+func (s *Store) RecordRestoredVersion(ctx context.Context, editor, nativeID string, v ChatVersion, detachID string) error {
+	if detachID == "" {
+		return s.SetChatVersion(ctx, editor, nativeID, v)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	row := tx.QueryRowContext(ctx, `SELECT conversation, version, author, history, pending_apply FROM chat_versions WHERE editor = ? AND native_id = ?`, editor, detachID)
+	local, err := scanVersion(row.Scan)
+	if errors.Is(err, sql.ErrNoRows) {
+		local = first(editor, detachID, s.deviceID)
+	} else if err != nil {
+		return err
+	}
+	local.Conversation = OwnConversation(editor, detachID)
+	if local.Conversation == v.Conversation {
+		// The original chat already owns this ID. Give its fork a name of its own.
+		local.Conversation += ":fork:" + nativeID
+	}
+	if err := putVersion(ctx, tx, editor, detachID, local); err != nil {
+		return err
+	}
+	if err := putVersion(ctx, tx, editor, nativeID, v); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE artifacts SET uploaded_checksum = '' WHERE editor = ? AND native_id = ?`, editor, detachID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
@@ -162,6 +197,13 @@ func noteChange(ctx context.Context, tx *sql.Tx, editor, nativeID, deviceID stri
 func (s *Store) TombstoneConversation(ctx context.Context, conversation string) error {
 	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO deleted_conversations(conversation, deleted_at) VALUES(?, ?)`, conversation, time.Now().UTC().Format(time.RFC3339Nano))
 	return err
+}
+
+// ConversationDeleted checks the local tombstone again before a queued restore writes.
+func (s *Store) ConversationDeleted(ctx context.Context, conversation string) (bool, error) {
+	var deleted bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM deleted_conversations WHERE conversation = ?)`, conversation).Scan(&deleted)
+	return deleted, err
 }
 
 // DeletedConversations returns the conversations the person deleted here.

@@ -59,6 +59,11 @@ func ReadVSCode(ctx context.Context, userDir string, ref VSCodeRef, open Open) e
 		}
 		return err
 	}
+	return ReadVSCodeFile(ctx, userDir, ref, raw, open)
+}
+
+// ReadVSCodeFile reads session bytes the caller has already loaded and adds the current index entry.
+func ReadVSCodeFile(ctx context.Context, userDir string, ref VSCodeRef, raw []byte, open Open) error {
 	first := raw
 	if i := bytes.IndexByte(raw, '\n'); i >= 0 {
 		first = raw[:i]

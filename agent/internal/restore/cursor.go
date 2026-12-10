@@ -60,6 +60,14 @@ func restoreCursor(ctx context.Context, r *artifact.Reader, o Options, m *Manife
 		composer     map[string]any
 	)
 	if o.ReplaceID != "" {
+		if err := compareLocalChat(o.ReplaceChecksum, func(open artifact.Open) error {
+			return artifact.ReadCursorTx(ctx, tx, o.Target.UserDir, o.ReplaceID, open)
+		}); err != nil {
+			return "", err
+		}
+		if err := requireClosed(o.Target); err != nil {
+			return "", err
+		}
 		if err := clearCursorChat(ctx, tx, o.ReplaceID); err != nil {
 			return "", err
 		}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"io"
 	"sort"
@@ -179,8 +180,13 @@ func apiIncomingList(ctx context.Context, args []string) (any, error) {
 }
 
 type pullSkip struct {
-	Title  string `json:"title"`
-	Reason string `json:"reason"`
+	ID      string `json:"id"`
+	Kind    string `json:"kind"`
+	Title   string `json:"title"`
+	Reason  string `json:"reason"`
+	Code    string `json:"code,omitempty"`
+	Folder  string `json:"folder,omitempty"`
+	Product string `json:"product,omitempty"`
 }
 
 // apiPull downloads every incoming copy and queues writing it. The agent writes them once each
@@ -191,8 +197,13 @@ func apiPull(ctx context.Context, args []string) (any, error) {
 	fs.SetOutput(io.Discard)
 	app := fs.String("app", "", "this editor, to pick it when several of its kind are installed")
 	relaunch := fs.String("relaunch", "", "application to reopen for this editor (bundle path)")
+	chat := fs.String("chat", "", "retry one incoming chat with an explicit folder")
+	into := fs.String("into", "", "the selected local folder for a new chat")
 	if err := fs.Parse(args); err != nil {
 		return nil, apiErr("usage", err.Error())
+	}
+	if (*chat == "") != (*into == "") || fs.NArg() != 0 {
+		return nil, apiErr("usage", "use --chat and --into together to choose one chat's destination folder")
 	}
 	l, err := openLinkedAPI()
 	if err != nil {
@@ -223,13 +234,17 @@ func apiPull(ctx context.Context, args []string) (any, error) {
 		}
 	}
 	for _, it := range items {
-		title := orDash(it.Remote.Title)
-		if waiting[it.Version.Conversation] {
+		if waiting[it.Version.Conversation] || (*chat != "" && it.Remote.NativeID != *chat) {
 			continue
 		}
-		job, err := preparePull(ctx, l, it, *app, *relaunch)
+		job, err := preparePull(ctx, l, it, *app, *relaunch, *into)
 		if err != nil {
-			skipped = append(skipped, pullSkip{Title: title, Reason: err.Error()})
+			skip := pullSkip{ID: it.Remote.NativeID, Kind: it.Kind, Title: orDash(it.Remote.Title), Reason: err.Error()}
+			var e *apiError
+			if errors.As(err, &e) {
+				skip.Code, skip.Folder, skip.Product = e.Code, e.Folder, e.Product
+			}
+			skipped = append(skipped, skip)
 			continue
 		}
 		isRunning, seen := running[job.Product]
@@ -246,15 +261,18 @@ func apiPull(ctx context.Context, args []string) (any, error) {
 			return nil, err
 		}
 		queued = append(queued, queuedReq{apiIncoming: toAPIIncoming([]pullItem{it})[0], Request: added.ID, Product: job.Product})
+		if *chat != "" {
+			break
+		}
 	}
 	return map[string]any{"queued": queued, "skipped": skipped, "editorsRunning": running}, nil
 }
 
 // preparePull downloads one copy and builds the restore request for it.
-func preparePull(ctx context.Context, l *linkedEnv, it pullItem, app, relaunch string) (queue.Job, error) {
+func preparePull(ctx context.Context, l *linkedEnv, it pullItem, app, relaunch, into string) (queue.Job, error) {
 	r := it.Remote
-	if _, err := l.engine.Download(ctx, r); err != nil {
-		return queue.Job{}, apiErr("download_failed", "it could not be downloaded: "+err.Error())
+	if into != "" && it.Kind != pullNew {
+		return queue.Job{}, apiErr("existing_chat", "an update must go into the folder of the existing chat")
 	}
 	if !strings.EqualFold(editorOfProduct(app), r.Editor) {
 		app, relaunch = "", ""
@@ -268,12 +286,15 @@ func preparePull(ctx context.Context, l *linkedEnv, it pullItem, app, relaunch s
 		// Keep the chat where it already is on this machine.
 		row.Workspace, row.ProjectID = it.Local.Workspace, it.Local.ProjectID
 	}
-	folder, _, err := pickFolder(ctx, l.st, row, "")
+	folder, _, err := pickFolder(ctx, l.st, row, into)
 	if err != nil {
 		return queue.Job{}, apiErr("no_folder", "this computer has no folder for "+orDash(r.ProjectName))
 	}
 	if _, err := restore.WorkspaceDir(target.UserDir, folder); err != nil {
-		return queue.Job{}, apiErr("folder_unknown", target.Product+" has never opened "+folder)
+		return queue.Job{}, folderUnknown(err, folder, target.Product)
+	}
+	if _, err := l.engine.Download(ctx, r); err != nil {
+		return queue.Job{}, apiErr("download_failed", "it could not be downloaded: "+err.Error())
 	}
 	if relaunch == "" {
 		relaunch = appName(target.Product)
@@ -286,6 +307,7 @@ func preparePull(ctx context.Context, l *linkedEnv, it pullItem, app, relaunch s
 	switch it.Kind {
 	case pullUpdate:
 		job.ReplaceID = it.Local.NativeID
+		job.ReplaceChecksum = it.Local.Checksum
 	case pullConflict:
 		job.DetachID = it.Local.NativeID
 	}
@@ -309,21 +331,5 @@ func recordRestored(ctx context.Context, st *store.Store, j queue.Job, newID str
 		return nil // a plain continue of a chat already here: the copy is a conversation of its own
 	}
 	v := store.ChatVersion{Conversation: j.Conversation, Version: j.Version, Author: j.Author, History: j.History, PendingApply: true}
-	if err := st.SetChatVersion(ctx, j.Editor, newID, v); err != nil {
-		return err
-	}
-	if j.DetachID != "" {
-		// Both changed: this machine's copy goes on as a conversation of its own.
-		own, err := st.ChatVersionOf(ctx, j.Editor, j.DetachID)
-		if err != nil {
-			return err
-		}
-		own.Conversation = store.OwnConversation(j.Editor, j.DetachID)
-		if err := st.SetChatVersion(ctx, j.Editor, j.DetachID, own); err != nil {
-			return err
-		}
-		// Upload it again so other machines see it as its own conversation too.
-		return st.MarkArtifactUploaded(ctx, j.Editor, j.DetachID, "")
-	}
-	return nil
+	return st.RecordRestoredVersion(ctx, j.Editor, newID, v, j.DetachID)
 }

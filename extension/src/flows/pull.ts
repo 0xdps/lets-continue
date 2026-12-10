@@ -1,7 +1,8 @@
 import * as vscode from "vscode";
+import type { PullResult } from "../contract";
 import type { Lc } from "../lc";
 import type { StateStore } from "../state";
-import { thisAppBundle, thisProduct } from "../editor";
+import { chooseChatFolder, openChatFolder, thisAppBundle, thisProduct } from "../editor";
 import { message, missingHelper } from "./setup";
 import { restartFor } from "./restart";
 
@@ -21,7 +22,8 @@ export async function pullUpdates(lc: Lc | undefined, state: StateStore): Promis
     return;
   }
 
-  let result;
+  const target = { app: thisProduct(), relaunch: thisAppBundle() };
+  let result: PullResult;
   try {
     result = await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: "Syncing chats", cancellable: false },
@@ -29,7 +31,7 @@ export async function pullUpdates(lc: Lc | undefined, state: StateStore): Promis
         progress.report({ message: "Checking your other computers…" });
         await lc.sync().catch(() => undefined); // send this machine's changes first; a failure here is reported below
         progress.report({ message: "Downloading…" });
-        return lc.pull({ app: thisProduct(), relaunch: thisAppBundle() });
+        return lc.pull(target);
       },
     );
   } catch (err) {
@@ -37,14 +39,8 @@ export async function pullUpdates(lc: Lc | undefined, state: StateStore): Promis
     void state.refresh();
     return;
   }
+  await offerWorkspace(lc, result, target);
   await state.refresh();
-
-  if (result.skipped.length) {
-    const first = result.skipped[0];
-    void vscode.window.showWarningMessage(
-      `${plural(result.skipped.length, "chat")} couldn't be brought in. “${first.title}”: ${first.reason}.`,
-    );
-  }
   if (result.queued.length === 0) {
     if (!result.skipped.length) vscode.window.setStatusBarMessage("$(check) Chats are up to date", 3000);
     return;
@@ -57,7 +53,7 @@ export async function pullUpdates(lc: Lc | undefined, state: StateStore): Promis
     byProduct.set(q.product, [...(byProduct.get(q.product) ?? []), q]);
   }
   if (byProduct.size === 0) {
-    vscode.window.setStatusBarMessage(`$(check) ${plural(result.queued.length, "chat")} brought in`, 4000);
+    vscode.window.setStatusBarMessage(`$(sync~spin) ${plural(result.queued.length, "chat")} queued`, 4000);
     return;
   }
   // This editor last, since restarting it ends this session.
@@ -79,5 +75,40 @@ export async function pullUpdates(lc: Lc | undefined, state: StateStore): Promis
       detail: `${parts.join(", ")}. ${product} closes, LetsContinue writes the chats, and ${product} reopens with your windows. You'll be asked about unsaved files as usual.`,
       notApplied: `The chats weren't brought in because ${product} didn't close. Sync again when you're ready.`,
     });
+  }
+}
+
+async function offerWorkspace(lc: Lc, result: PullResult, target: { app: string; relaunch?: string }): Promise<void> {
+  const first = result.skipped[0];
+  if (!first) return;
+  const text = `${plural(result.skipped.length, "chat")} couldn't be brought in. “${first.title}”: ${first.reason}`;
+  if (first.code === "folder_unknown") {
+    void openChatFolder(text, first.product, first.folder);
+    return;
+  }
+  const chat = first.id;
+  if (first.code !== "no_folder" || first.kind !== "new" || !chat) {
+    void vscode.window.showWarningMessage(text);
+    return;
+  }
+  const action = await vscode.window.showWarningMessage(text, "Choose Folder…");
+  if (action !== "Choose Folder…") return;
+  const folder = await chooseChatFolder();
+  if (!folder) return;
+  try {
+    const retry = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `Preparing “${first.title}”…` },
+      () => lc.pull({ ...target, destination: { chat, folder } }),
+    );
+    result.queued.push(...retry.queued);
+    result.skipped.splice(0, 1, ...retry.skipped);
+    for (const [product, running] of Object.entries(retry.editorsRunning)) {
+      result.editorsRunning[product] ||= running;
+    }
+    for (const skip of retry.skipped) {
+      void openChatFolder(`“${skip.title}”: ${skip.reason}`, skip.product, skip.folder);
+    }
+  } catch (err) {
+    void vscode.window.showWarningMessage(`“${first.title}” couldn't be brought in: ${message(err)}`);
   }
 }

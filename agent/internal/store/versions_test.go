@@ -57,3 +57,31 @@ func TestRemoteCopiesFromBeforeVersionsReadAsTheirOwnConversation(t *testing.T) 
 		t.Fatalf("legacy remote = %+v", v)
 	}
 }
+
+func TestConflictSplitsTheOriginalChatIntoItsOwnConversation(t *testing.T) {
+	st := openTemp(t)
+	ctx := context.Background()
+	const editor, original, incoming = "cursor", "original", "incoming"
+	if _, err := st.PutArtifact(ctx, ArtifactRow{Editor: editor, NativeID: original, Checksum: "original-edit", UploadState: model.UploadEligible}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.MarkArtifactUploaded(ctx, editor, original, "original-edit"); err != nil {
+		t.Fatal(err)
+	}
+	v := ChatVersion{Conversation: OwnConversation(editor, original), Version: 2, Author: "dev_b", PendingApply: true}
+	if err := st.RecordRestoredVersion(ctx, editor, incoming, v, original); err != nil {
+		t.Fatal(err)
+	}
+	local, err := st.ChatVersionOf(ctx, editor, original)
+	if err != nil || local.Conversation == v.Conversation || local.ID() != "1@dev_a" {
+		t.Fatalf("local version = %+v, err = %v", local, err)
+	}
+	restored, err := st.ChatVersionOf(ctx, editor, incoming)
+	if err != nil || restored.Conversation != v.Conversation || !restored.Same(v) || !restored.PendingApply {
+		t.Fatalf("incoming version = %+v, err = %v", restored, err)
+	}
+	pending, err := st.PendingArtifacts(ctx)
+	if err != nil || len(pending) != 1 || pending[0].NativeID != original {
+		t.Fatalf("expected the local fork to upload again, got %+v, err = %v", pending, err)
+	}
+}

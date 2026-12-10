@@ -130,7 +130,17 @@ export interface Incoming {
 
 export interface PullResult {
   queued: (Incoming & { request: string; product: string })[];
-  skipped: { title: string; reason: string }[];
+  skipped: PullSkip[];
   /** Per editor product, whether it is running and so must restart to take its chats. */
   editorsRunning: Record<string, boolean>;
+}
+
+export interface PullSkip {
+  title: string;
+  reason: string;
+  id?: string;
+  kind?: Incoming["kind"];
+  code?: string;
+  folder?: string;
+  product?: string;
 }

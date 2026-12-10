@@ -76,17 +76,19 @@ func TestEnvelopeVersion(t *testing.T) {
 }
 
 func TestChatKeyIsStableKeyedAndOpaque(t *testing.T) {
-	k, _ := NewKey()
-	other, _ := NewKey()
+	var k Key
+	for i := range k {
+		k[i] = byte(i)
+	}
+	other := k
+	other[0] ^= 1
 	id := k.ChatKey("cursor", "abc")
-	if len(id) != 32 || id != k.ChatKey("cursor", "abc") {
-		t.Errorf("not stable: %q", id)
+	const expected = "1ab3fada84ca017af55f1a17a53350b9"
+	if id != expected || id != k.ChatKey("cursor", "abc") {
+		t.Errorf("chat key = %q, want %q", id, expected)
 	}
 	if id == k.ChatKey("vscode", "abc") || id == k.ChatKey("cursor", "abd") || id == other.ChatKey("cursor", "abc") {
 		t.Error("chat key must depend on editor, id and account key")
-	}
-	if strings.Contains(id, "abc") {
-		t.Error("chat key must not reveal the id")
 	}
 }
 

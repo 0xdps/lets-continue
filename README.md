@@ -28,7 +28,7 @@ You need a Mac and Cursor, VS Code or VS Code Insiders. One extension, no termin
 Then, in the editor:
 
 1. Click the LetsContinue icon at the bottom right (the status bar) and choose **Set Up**.
-2. Choose **Link This Machine**. Your browser opens; sign in with Google or an email code and approve the code shown in the editor.
+2. Choose **Link This Machine**. Your browser opens. Sign in with the code or link sent to your email, then approve the code shown in the editor.
 3. On your first computer, save the **recovery key** it shows. You'll enter it when you link your other computers.
 
 Do the same on each computer. [Full setup guide](https://letscontinue.app/docs).

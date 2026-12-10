@@ -2,7 +2,7 @@
   "name": "letscontinue",
   "displayName": "LetsContinue",
   "description": "Continue your Cursor and VS Code AI chats on your other computers, end-to-end encrypted.",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "private": true,
   "publisher": "0xlabs-space",
   "license": "SEE LICENSE IN LICENSE",
@@ -282,7 +282,7 @@
           {
             "id": "link",
             "title": "Sign in and link this computer",
-            "description": "Sign in on letscontinue.app with Google or an email code, then approve this computer. Your chats can then follow you.\n[Link This Machine](command:letscontinue.link)",
+            "description": "Sign in on letscontinue.app with the code or link sent to your email, then approve this computer. Your chats can then follow you.\n[Link This Machine](command:letscontinue.link)",
             "media": {
               "markdown": "media/walkthrough/link.md"
             },

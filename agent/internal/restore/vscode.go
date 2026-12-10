@@ -56,35 +56,100 @@ func restoreVSCode(ctx context.Context, r *artifact.Reader, o Options, m *Manife
 		return "", errors.New("the session file does not start with a snapshot")
 	}
 
-	if o.ReplaceID != "" {
-		// The chat may live under another folder's storage; take it out wherever it is.
-		if err := removeVSCodeSession(ctx, o.Target.UserDir, o.ReplaceID); err != nil {
-			return "", err
-		}
-	}
 	wsDir := filepath.Join(o.Target.UserDir, "workspaceStorage", wsID)
 	sessionsDir := filepath.Join(wsDir, "chatSessions")
-	if err := os.MkdirAll(sessionsDir, 0o755); err != nil {
-		return "", err
-	}
 	path := filepath.Join(sessionsDir, m.NewNativeID+".jsonl")
-	if err := writeFileAtomic(path, data, 0o644); err != nil {
+	var previous []byte
+	var previousInfo os.FileInfo
+	mode := os.FileMode(0o644)
+	if o.ReplaceID != "" {
+		ref, err := findVSCodeSession(o.Target.UserDir, o.ReplaceID)
+		if err != nil {
+			return "", err
+		}
+		path = ref.Path
+		wsDir = filepath.Dir(filepath.Dir(path))
+		previousInfo, err = os.Stat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			return "", ErrLocalChatDeleted
+		}
+		if err != nil {
+			return "", err
+		}
+		mode = previousInfo.Mode().Perm()
+		previous, err = os.ReadFile(path)
+		if errors.Is(err, os.ErrNotExist) {
+			return "", ErrLocalChatDeleted
+		}
+		if err != nil {
+			return "", err
+		}
+		if err := compareLocalChat(o.ReplaceChecksum, func(open artifact.Open) error {
+			return artifact.ReadVSCodeFile(ctx, o.Target.UserDir, ref, previous, open)
+		}); err != nil {
+			return "", err
+		}
+	} else if err := os.MkdirAll(sessionsDir, 0o755); err != nil {
 		return "", err
 	}
 	m.File = path
 	m.IndexDB = filepath.Join(wsDir, "state.vscdb")
-	// Record what exists before touching the database, so an undo can always find it.
+	// Record the paths before writing, so undo can find what was added.
 	if _, err := saveManifest(o.RestoresDir, m); err != nil {
-		os.Remove(path)
+		return "", err
+	}
+	if err := requireClosed(o.Target); err != nil {
+		return "", err
+	}
+	if previousInfo != nil {
+		current, err := os.Stat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			return "", ErrLocalChatDeleted
+		}
+		if err != nil {
+			return "", err
+		}
+		if !os.SameFile(previousInfo, current) || previousInfo.Size() != current.Size() || !previousInfo.ModTime().Equal(current.ModTime()) {
+			return "", errLocalChatChanged
+		}
+	}
+	if err := writeFileAtomic(path, data, mode); err != nil {
 		return "", err
 	}
 
 	title, err := addVSCodeIndexEntry(ctx, m.IndexDB, m.NewNativeID, index, snap.V.Title, snap.V.CreationMs, now)
 	if err != nil {
-		os.Remove(path)
+		if previous != nil {
+			if rollbackErr := writeFileAtomic(path, previous, mode); rollbackErr != nil {
+				err = errors.Join(err, fmt.Errorf("restore the previous session file: %w", rollbackErr))
+			}
+		} else if removeErr := os.Remove(path); removeErr != nil {
+			err = errors.Join(err, removeErr)
+		}
 		return "", err
 	}
 	return title, nil
+}
+
+func findVSCodeSession(userDir, id string) (artifact.VSCodeRef, error) {
+	refs, err := artifact.VSCodeChats(userDir)
+	if err != nil {
+		return artifact.VSCodeRef{}, err
+	}
+	var found artifact.VSCodeRef
+	for _, ref := range refs {
+		if ref.SessionID != id {
+			continue
+		}
+		if found.Path != "" {
+			return artifact.VSCodeRef{}, errors.New("the local chat is in more than one workspace; its files were left alone")
+		}
+		found = ref
+	}
+	if found.Path == "" {
+		return artifact.VSCodeRef{}, ErrLocalChatDeleted
+	}
+	return found, nil
 }
 
 // addVSCodeIndexEntry adds the session to the workspace's chat index, leaving every other entry alone.

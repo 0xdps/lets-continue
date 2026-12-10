@@ -1,13 +1,36 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"io"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/0xdps/lets-continue/agent/internal/queue"
+	"github.com/0xdps/lets-continue/agent/internal/restore"
 	"github.com/0xdps/lets-continue/agent/internal/store"
 )
 
 const okFormat = "cursor-composer/18"
+
+func TestQueuedRestoreRespectsLetsContinueDeletion(t *testing.T) {
+	ctx := context.Background()
+	home := t.TempDir()
+	st, err := store.Open(filepath.Join(home, "store.db"), "dev_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	job := queue.Job{Editor: "cursor", Conversation: "cursor:deleted"}
+	if err := st.TombstoneConversation(ctx, job.Conversation); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := applyRestore(ctx, home, st, io.Discard, job); !errors.Is(err, restore.ErrLocalChatDeleted) {
+		t.Fatalf("expected the queued restore to be skipped as deleted, got %v", err)
+	}
+}
 
 func ver(conv string, history ...string) store.ChatVersion {
 	v := store.ChatVersion{Conversation: conv, History: history}

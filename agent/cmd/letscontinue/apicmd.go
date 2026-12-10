@@ -50,6 +50,8 @@ var (
 type apiError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	Folder  string `json:"folder,omitempty"`
+	Product string `json:"product,omitempty"`
 }
 
 func (e *apiError) Error() string { return e.Message }
@@ -59,7 +61,7 @@ func apiErr(code, msg string) error { return &apiError{Code: code, Message: msg}
 const apiUsage = `usage: letscontinue api <operation> [arguments]
 
 operations: state, install, uninstall, link, unlink, key, devices, revoke <device>,
-sync, chats [--refresh], continue <chat>, incoming [--refresh], pull [--app name] [--relaunch app],
+sync, chats [--refresh], continue <chat>, incoming [--refresh], pull [--app name] [--relaunch app] [--chat id --into folder],
 cancel <request>, results, dismiss <request>,
 undo <restore>, delete <chat> [--local-only], export <dir>, policy,
 policy-set <exclude|local-only|remove> <rule> [--path]`
@@ -627,7 +629,7 @@ func apiContinue(ctx context.Context, args []string) (any, error) {
 		return nil, apiErr("no_folder", "this machine has no folder for the chat's project. Choose one to open it in")
 	}
 	if _, err := restore.WorkspaceDir(target.UserDir, folder); err != nil {
-		return nil, apiErr("folder_unknown", explain(err, folder, target.Product))
+		return nil, folderUnknown(err, folder, target.Product)
 	}
 	app2 := *relaunch
 	if app2 == "" {
@@ -650,6 +652,10 @@ func apiContinue(ctx context.Context, args []string) (any, error) {
 	}
 	running, _ := restore.Running(target.UserDir)
 	return map[string]any{"request": job, "editorRunning": running, "folder": folder, "folderReason": how}, nil
+}
+
+func folderUnknown(err error, folder, product string) *apiError {
+	return &apiError{Code: "folder_unknown", Message: explain(err, folder, product), Folder: folder, Product: product}
 }
 
 // appName is the macOS application name for an editor product, for "open -a".

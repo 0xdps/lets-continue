@@ -61,9 +61,10 @@ type Job struct {
 	// Mode is "" (continue: add as a new chat), "new" (a conversation not here yet), "update"
 	// (replace ReplaceID with the newer copy) or "conflict" (both changed: add it as a new chat and
 	// let DetachID become a conversation of its own).
-	Mode      string `json:"mode,omitempty"`
-	ReplaceID string `json:"replaceId,omitempty"`
-	DetachID  string `json:"detachId,omitempty"`
+	Mode            string `json:"mode,omitempty"`
+	ReplaceID       string `json:"replaceId,omitempty"`
+	ReplaceChecksum string `json:"replaceChecksum,omitempty"`
+	DetachID        string `json:"detachId,omitempty"`
 	// Version of the copy being written, recorded on the chat once it is written.
 	Conversation string   `json:"conversation,omitempty"`
 	Version      int      `json:"version,omitempty"`
@@ -208,8 +209,7 @@ func Process(ctx context.Context, dir string, d Deps) ([]Job, error) {
 	}
 	now := d.Now()
 	var finished []Job
-	// Each editor is relaunched at most once per call, even when several chats were queued for it.
-	launched := map[string]bool{}
+	defer func() { relaunchEditors(dir, finished, d.Launch) }()
 	for _, j := range jobs {
 		if j.Finished() {
 			continue
@@ -250,23 +250,36 @@ func Process(ctx context.Context, dir string, d Deps) ([]Job, error) {
 		if err != nil {
 			finish(&j, StatusFailed, err.Error(), now)
 		} else {
-			finish(&j, StatusDone, "", now)
+			message := ""
+			if j.ReplaceID != "" && j.ReplaceID != newID {
+				message = "The local chat changed while the update was waiting. Both copies were kept."
+			}
+			finish(&j, StatusDone, message, now)
 			j.RestoreID, j.NewNativeID = restoreID, newID
 		}
 		if err := save(dir, j); err != nil {
 			return finished, err
 		}
 		finished = append(finished, j)
-		// The editor was closed for this restore, so open it again whether or not the restore worked.
-		if key := j.Relaunch + "\x00" + j.OpenFolder; !launched[key] && j.Relaunch != "" {
-			launched[key] = true
-			if err := d.Launch(j.Relaunch, j.OpenFolder); err != nil {
-				j.Message = strings.TrimSpace(j.Message + " (could not reopen the editor: " + err.Error() + ")")
-				_ = save(dir, j)
-			}
-		}
 	}
 	return finished, nil
+}
+
+// Relaunch only after applying the whole batch, since reopening would block the next restore.
+func relaunchEditors(dir string, finished []Job, launch func(app, folder string) error) {
+	launched := map[string]bool{}
+	for i := range finished {
+		j := &finished[i]
+		key := j.Relaunch + "\x00" + j.OpenFolder
+		if j.Relaunch == "" || j.Status == StatusExpired || launched[key] {
+			continue
+		}
+		launched[key] = true
+		if err := launch(j.Relaunch, j.OpenFolder); err != nil {
+			j.Message = strings.TrimSpace(j.Message + " (could not reopen the editor: " + err.Error() + ")")
+			_ = save(dir, *j)
+		}
+	}
 }
 
 func finish(j *Job, status, msg string, now time.Time) {

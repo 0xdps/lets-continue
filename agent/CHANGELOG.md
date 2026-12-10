@@ -2,7 +2,10 @@
 
 The `letscontinue` helper that the LetsContinue extension installs and runs. It has its own version, released as `va-X.Y.Z`, separate from the extension's.
 
-## Unreleased
+## 0.2.1
+
+- A chat edited while an incoming update is waiting stays intact. LetsContinue brings in the other copy separately, and updates leave deleted local chats alone.
+- When several chats are queued for the same editor, LetsContinue writes the batch before reopening it.
 
 - Restoring a Cursor chat only ever writes that chat. A chat that holds rows of another chat, or data that doesn't match its own fingerprint, is refused and nothing is written. Undoing a restore only removes the chat it added, including restores made by earlier versions.
 - Your exclude and local-only rules now apply to every folder of a multi-root workspace: if any folder is excluded, the chat isn't saved, and if any is local-only, the chat stays on this computer.

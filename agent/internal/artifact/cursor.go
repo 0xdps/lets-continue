@@ -126,8 +126,13 @@ func ReadCursor(ctx context.Context, userDir, composerID string, open Open) erro
 	}
 	defer tx.Rollback()
 
+	return ReadCursorTx(ctx, tx, userDir, composerID, open)
+}
+
+// ReadCursorTx reads a chat in a caller's transaction so it can be compared and replaced atomically.
+func ReadCursorTx(ctx context.Context, tx *sql.Tx, userDir, composerID string, open Open) error {
 	var composerRaw []byte
-	err = tx.QueryRowContext(ctx, `SELECT value FROM cursorDiskKV WHERE key = ?`, "composerData:"+composerID).Scan(&composerRaw)
+	err := tx.QueryRowContext(ctx, `SELECT value FROM cursorDiskKV WHERE key = ?`, "composerData:"+composerID).Scan(&composerRaw)
 	if err == sql.ErrNoRows {
 		return ErrNotFound
 	}

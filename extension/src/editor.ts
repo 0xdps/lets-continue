@@ -18,3 +18,16 @@ export function thisAppBundle(): string | undefined {
   const m = /^(.*?\.app)(\/|$)/.exec(vscode.env.appRoot);
   return m?.[1];
 }
+
+export async function chooseChatFolder(): Promise<string | undefined> {
+  const uris = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: "Use This Folder" });
+  return uris?.[0]?.fsPath;
+}
+
+export async function openChatFolder(text: string, product?: string, folder?: string): Promise<void> {
+  const canOpen = product === thisProduct() && folder;
+  const action = await vscode.window.showWarningMessage(text, ...(canOpen ? ["Open Folder"] : []));
+  if (action === "Open Folder" && folder) {
+    await vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.file(folder), { forceNewWindow: true });
+  }
+}

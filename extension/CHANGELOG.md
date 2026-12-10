@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.4
+
+- When an incoming chat needs a local project folder, choose one from the sync prompt or open the folder the editor needs to see first. These actions appear with a helper that reports the destination.
+- The setup checklist reflects email sign-in, and the editor tells you when a pending update kept two copies after a local edit.
+
 ## 0.0.3
 
 - "What's New" on a helper update now opens that release's notes, not the list of all releases.

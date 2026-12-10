@@ -150,6 +150,25 @@ func hashEntry(h hash.Hash, e Entry) {
 	writePart(h, e.Value)
 }
 
+type checksumSink struct{ hash.Hash }
+
+func (s checksumSink) Add(e Entry) error {
+	hashEntry(s.Hash, e)
+	return nil
+}
+
+// ReadChecksum hashes a native chat the same way capture does, without storing an artifact.
+func ReadChecksum(read func(Open) error) (string, error) {
+	var h hash.Hash
+	if err := read(func(m Meta) (Sink, error) {
+		h = newHash(m)
+		return checksumSink{h}, nil
+	}); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
 // Writer streams entries into a gzip file named by the checksum of its content. Readers emit
 // entries in a deterministic order, so the same chat state always produces the same file.
 type Writer struct {

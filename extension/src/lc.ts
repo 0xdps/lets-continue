@@ -9,9 +9,14 @@ const NOT_INSTALLED = "The LetsContinue helper isn't installed on this computer 
 
 export class LcError extends Error {
   readonly code: string;
-  constructor(code: string, message: string) {
+  readonly folder?: string;
+  readonly product?: string;
+
+  constructor(code: string, message: string, destination?: { folder?: string; product?: string }) {
     super(message);
     this.code = code;
+    this.folder = destination?.folder;
+    this.product = destination?.product;
   }
 }
 
@@ -85,8 +90,8 @@ export class Lc {
           return;
         }
         if (line.error) {
-          const e = line.error as { code?: string; message?: string };
-          reject(new LcError(e.code ?? "failed", e.message ?? "the LetsContinue helper failed"));
+          const e = line.error as { code?: string; message?: string; folder?: string; product?: string };
+          reject(new LcError(e.code ?? "failed", e.message ?? "the LetsContinue helper failed", e));
           return;
         }
         resolve(line as T);
@@ -117,10 +122,11 @@ export class Lc {
     (await this.call<{ incoming: Incoming[]; warning: string }>(refresh ? ["incoming", "--refresh"] : ["incoming"])).incoming;
 
   /** Downloads every incoming chat and queues writing it. Downloads can be large, so it may take minutes. */
-  pull(opts: { app?: string; relaunch?: string } = {}): Promise<PullResult> {
+  pull(opts: { app?: string; relaunch?: string; destination?: { chat: string; folder: string } } = {}): Promise<PullResult> {
     const args = ["pull"];
     if (opts.app) args.push("--app", opts.app);
     if (opts.relaunch) args.push("--relaunch", opts.relaunch);
+    if (opts.destination) args.push("--chat", opts.destination.chat, "--into", opts.destination.folder);
     return this.call<PullResult>(args, 15 * 60_000);
   }
 

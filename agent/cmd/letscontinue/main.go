@@ -253,21 +253,7 @@ func processRestores(ctx context.Context, home string, st *store.Store, log io.W
 	done, err := queue.Process(ctx, queue.Dir(home), queue.Deps{
 		Running: restore.Running,
 		Restore: func(ctx context.Context, j queue.Job) (string, string, error) {
-			res, err := restore.Restore(ctx, restore.Options{
-				ArtifactsDir: config.ArtifactsDir(home),
-				RestoresDir:  config.RestoresDir(home),
-				Checksum:     j.Checksum,
-				Target:       artifact.Source{Editor: j.Editor, Product: j.Product, UserDir: j.UserDir},
-				Folder:       j.Folder,
-				ReplaceID:    j.ReplaceID,
-			})
-			if err != nil {
-				return "", "", errors.New(explain(err, j.Folder, j.Product))
-			}
-			if err := recordRestored(ctx, st, j, res.NewNativeID); err != nil {
-				fmt.Fprintf(log, "restore %s: written, but its version was not recorded: %v\n", j.ID, err)
-			}
-			return res.RestoreID, res.NewNativeID, nil
+			return applyRestore(ctx, home, st, log, j)
 		},
 		Launch: launchEditor,
 		Now:    time.Now,
@@ -278,6 +264,44 @@ func processRestores(ctx context.Context, home string, st *store.Store, log io.W
 	for _, j := range done {
 		fmt.Fprintf(log, "restore %s %s: %s %s\n", j.ID, j.Status, orDash(j.Title), j.Message)
 	}
+}
+
+func applyRestore(ctx context.Context, home string, st *store.Store, log io.Writer, j queue.Job) (string, string, error) {
+	if j.Conversation != "" {
+		deleted, err := st.ConversationDeleted(ctx, j.Conversation)
+		if err != nil {
+			return "", "", err
+		}
+		if deleted {
+			return "", "", restore.ErrLocalChatDeleted
+		}
+	}
+	target := artifact.Source{Editor: j.Editor, Product: j.Product, UserDir: j.UserDir}
+	if j.DetachID != "" {
+		if err := restore.CheckLocalChat(ctx, target, j.DetachID); err != nil {
+			return "", "", err
+		}
+	}
+	res, err := restore.Restore(ctx, restore.Options{
+		ArtifactsDir:    config.ArtifactsDir(home),
+		RestoresDir:     config.RestoresDir(home),
+		Checksum:        j.Checksum,
+		Target:          target,
+		Folder:          j.Folder,
+		ReplaceID:       j.ReplaceID,
+		ReplaceChecksum: j.ReplaceChecksum,
+	})
+	if err != nil {
+		return "", "", errors.New(explain(err, j.Folder, j.Product))
+	}
+	if j.ReplaceID != "" && res.NewNativeID != j.ReplaceID {
+		// The local chat changed after the update was queued. Keep it as its own conversation.
+		j.DetachID = j.ReplaceID
+	}
+	if err := recordRestored(ctx, st, j, res.NewNativeID); err != nil {
+		fmt.Fprintf(log, "restore %s: written, but its version was not recorded: %v\n", j.ID, err)
+	}
+	return res.RestoreID, res.NewNativeID, nil
 }
 
 // launchEditor opens an application (bundle path or name) on a folder.

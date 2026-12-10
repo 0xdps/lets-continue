@@ -39,6 +39,11 @@ test("a missing binary is reported as not_installed", async () => {
   await assert.rejects(lc.state(), (err: unknown) => err instanceof LcError && err.code === "not_installed");
 });
 
+test("a missing workspace supplies the folder and target editor", async () => {
+  const lc = new Lc({ binary: fakeLc(`out({ error: { code: "folder_unknown", message: "Open the folder", folder: "/work/repo", product: "Cursor" } });`) });
+  await assert.rejects(lc.continueChat("abc"), (err: unknown) => err instanceof LcError && err.folder === "/work/repo" && err.product === "Cursor");
+});
+
 test("output that is not JSON is a failure with stderr's last line", async () => {
   const lc = new Lc({ binary: fakeLc(`process.stderr.write("panic: boom\\n"); process.exit(2);`) });
   await assert.rejects(lc.state(), (err: unknown) => err instanceof LcError && err.code === "failed" && err.message === "panic: boom");
@@ -53,6 +58,12 @@ test("continue passes its options as flags", async () => {
   const lc = new Lc({ binary: fakeLc(`out({ request: { id: "q_1" }, editorRunning: true, folder: "/x", folderReason: "", args });`) });
   const res = (await lc.continueChat("abc", { app: "Cursor", relaunch: "/Applications/Cursor.app" })) as unknown as { args: string[] };
   assert.deepEqual(res.args, ["continue", "abc", "--app", "Cursor", "--relaunch", "/Applications/Cursor.app"]);
+});
+
+test("pull can retry a single chat in a selected local folder", async () => {
+  const lc = new Lc({ binary: fakeLc(`out({ args });`) });
+  const res = (await lc.pull({ app: "Cursor", destination: { chat: "abc", folder: "/work/my repo" } })) as unknown as { args: string[] };
+  assert.deepEqual(res.args, ["pull", "--app", "Cursor", "--chat", "abc", "--into", "/work/my repo"]);
 });
 
 test("link streams events and sends the recovery key when asked", async () => {

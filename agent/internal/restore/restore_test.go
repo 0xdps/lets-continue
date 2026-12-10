@@ -590,8 +590,11 @@ func TestReplaceUpdatesACursorChatInPlace(t *testing.T) {
 	// A row the chat had locally that the newer copy does not: it must go.
 	db := openDB(t, filepath.Join(userDir, "globalStorage", "state.vscdb"))
 	mustExec(t, db, `INSERT INTO cursorDiskKV(key,value) VALUES(?,?)`, "bubbleId:"+first.NewNativeID+":stale", `{}`)
+	expected := capture(t, artifacts, func(open artifact.Open) error {
+		return artifact.ReadCursor(context.Background(), userDir, first.NewNativeID, open)
+	})
 
-	second, err := Restore(context.Background(), Options{ArtifactsDir: artifacts, RestoresDir: restores, Checksum: sum, Folder: "/work/app", Target: target, ReplaceID: first.NewNativeID})
+	second, err := Restore(context.Background(), Options{ArtifactsDir: artifacts, RestoresDir: restores, Checksum: sum, Folder: "/work/app", Target: target, ReplaceID: first.NewNativeID, ReplaceChecksum: expected})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -630,6 +633,13 @@ func TestReplaceUpdatesAVSCodeChatInPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts.ReplaceID = first.NewNativeID
+	ref, err := findVSCodeSession(target, opts.ReplaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.ReplaceChecksum = capture(t, artifacts, func(open artifact.Open) error {
+		return artifact.ReadVSCode(context.Background(), target, ref, open)
+	})
 	second, err := Restore(context.Background(), opts)
 	if err != nil {
 		t.Fatal(err)
@@ -643,6 +653,155 @@ func TestReplaceUpdatesAVSCodeChatInPlace(t *testing.T) {
 	}
 	if entries := vscodeIndex(t, target, "tgtws"); len(entries) != 2 || entries["keepme"] == nil || entries[first.NewNativeID] == nil {
 		t.Fatalf("index after replace = %v", entries)
+	}
+}
+
+func TestQueuedCursorUpdateRechecksNativeChat(t *testing.T) {
+	for _, change := range []string{"edited", "deleted"} {
+		t.Run(change, func(t *testing.T) {
+			fakeRunning(t, false)
+			ctx := context.Background()
+			userDir := cursorUserDir(t, 18)
+			sum, artifacts := cursorChecksum(t, userDir)
+			opts := Options{ArtifactsDir: artifacts, RestoresDir: t.TempDir(), Checksum: sum, Folder: "/work/app",
+				Target: artifact.Source{Editor: artifact.EditorCursor, Product: "Cursor", UserDir: userDir}}
+			first, err := Restore(ctx, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			opts.ReplaceID = first.NewNativeID
+			opts.ReplaceChecksum = capture(t, artifacts, func(open artifact.Open) error {
+				return artifact.ReadCursor(ctx, userDir, opts.ReplaceID, open)
+			})
+			db := openDB(t, filepath.Join(userDir, "globalStorage", "state.vscdb"))
+			if change == "deleted" {
+				if err := Undo(ctx, opts.RestoresDir, first.RestoreID); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := Restore(ctx, opts); !errors.Is(err, ErrLocalChatDeleted) {
+					t.Fatalf("restore deleted chat = %v", err)
+				}
+				if _, headers := cursorRows(t, userDir); len(headers) != 1 {
+					t.Fatalf("restore recreated the deleted chat: %v", headers)
+				}
+				return
+			}
+			late := "bubbleId:" + opts.ReplaceID + ":late"
+			mustExec(t, db, `INSERT INTO cursorDiskKV(key,value) VALUES(?,?)`, late, `{"text":"last local edit"}`)
+			incoming, err := Restore(ctx, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows, headers := cursorRows(t, userDir)
+			if incoming.NewNativeID == opts.ReplaceID || len(headers) != 3 || !bytes.Contains(rows[late], []byte("last local edit")) {
+				t.Fatal("restore failed to preserve both the incoming chat and the local edit")
+			}
+		})
+	}
+}
+
+func TestQueuedVSCodeUpdateRechecksNativeChat(t *testing.T) {
+	for _, change := range []string{"edited", "deleted"} {
+		t.Run(change, func(t *testing.T) {
+			fakeRunning(t, false)
+			ctx := context.Background()
+			_, sum, artifacts := vscodeSource(t, 3)
+			target := vscodeTarget(t)
+			opts := Options{ArtifactsDir: artifacts, RestoresDir: t.TempDir(), Checksum: sum, Folder: "/work/target",
+				Target: artifact.Source{Editor: artifact.EditorVSCode, Product: "VS Code", UserDir: target}}
+			first, err := Restore(ctx, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			opts.ReplaceID = first.NewNativeID
+			ref, err := findVSCodeSession(target, opts.ReplaceID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			opts.ReplaceChecksum = capture(t, artifacts, func(open artifact.Open) error {
+				return artifact.ReadVSCode(ctx, target, ref, open)
+			})
+			if change == "deleted" {
+				if err := os.Remove(ref.Path); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := Restore(ctx, opts); !errors.Is(err, ErrLocalChatDeleted) {
+					t.Fatalf("restore deleted chat = %v", err)
+				}
+				files, err := artifact.VSCodeChats(target)
+				if err != nil || len(files) != 0 {
+					t.Fatalf("restore recreated the deleted chat: %v, %v", files, err)
+				}
+				return
+			}
+			previous, err := os.ReadFile(ref.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			previous = append(previous, []byte("{\"kind\":1,\"k\":[\"inputState\",\"inputText\"],\"v\":\"last local edit\"}\n")...)
+			if err := os.WriteFile(ref.Path, previous, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			incoming, err := Restore(ctx, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(ref.Path)
+			entries := vscodeIndex(t, target, "tgtws")
+			if err != nil || incoming.NewNativeID == opts.ReplaceID || !bytes.Equal(previous, got) || entries[incoming.NewNativeID] == nil {
+				t.Fatal("restore failed to preserve both the incoming chat and the local edit")
+			}
+		})
+	}
+}
+
+func TestQueuedUpdateWithoutACapturedVersionRefusesReplacement(t *testing.T) {
+	opts := Options{ReplaceID: oldSession}
+	if _, err := Restore(context.Background(), opts); err == nil || !strings.Contains(err.Error(), "sync again") {
+		t.Fatalf("legacy queued update = %v, want a fresh sync", err)
+	}
+}
+
+func TestVSCodeUpdateKeepsTheLocalSessionIfIndexUpdateFails(t *testing.T) {
+	fakeRunning(t, false)
+	ctx := context.Background()
+	_, sum, artifacts := vscodeSource(t, 3)
+	target := vscodeTarget(t)
+	opts := Options{ArtifactsDir: artifacts, RestoresDir: t.TempDir(), Checksum: sum, Folder: "/work/target",
+		Target: artifact.Source{Editor: artifact.EditorVSCode, Product: "VS Code", UserDir: target}}
+	first, err := Restore(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := findVSCodeSession(target, first.NewNativeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.ReplaceID = first.NewNativeID
+	opts.ReplaceChecksum = capture(t, artifacts, func(open artifact.Open) error {
+		return artifact.ReadVSCode(ctx, target, ref, open)
+	})
+	previous, err := os.ReadFile(ref.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.Checksum = capture(t, artifacts, func(open artifact.Open) error {
+		sink, err := open(artifact.Meta{Editor: artifact.EditorVSCode, NativeID: first.NewNativeID, FormatVersion: "vscode-session/3"})
+		if err != nil {
+			return err
+		}
+		newFile := append(bytes.Clone(previous), '\n')
+		if err := sink.Add(artifact.Entry{Kind: artifact.KindFile, Value: newFile}); err != nil {
+			return err
+		}
+		return sink.Add(artifact.Entry{Kind: artifact.KindIndex, Value: []byte(`[]`)})
+	})
+	if _, err := Restore(ctx, opts); err == nil || !strings.Contains(err.Error(), "index entry") {
+		t.Fatalf("expected an index update failure, got %v", err)
+	}
+	got, err := os.ReadFile(ref.Path)
+	if err != nil || !bytes.Equal(got, previous) {
+		t.Fatalf("the original chat was not preserved: %v", err)
 	}
 }
 

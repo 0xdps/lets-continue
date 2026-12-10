@@ -94,6 +94,31 @@ func TestReopeningResetsTheSettleTimer(t *testing.T) {
 	}
 }
 
+func TestRestoresBatchBeforeReopeningEditor(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	f := &fake{now: time.Now()}
+	for range 2 {
+		if _, err := Add(dir, job(), f.now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deps := f.deps()
+	launch := deps.Launch
+	deps.Launch = func(app, folder string) error {
+		f.running = true
+		return launch(app, folder)
+	}
+	if _, err := Process(ctx, dir, deps); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(3 * time.Second)
+	done, err := Process(ctx, dir, deps)
+	if err != nil || len(done) != 2 || f.restores != 2 || len(f.launches) != 1 {
+		t.Fatalf("restored %d, finished %d, launched %v, err %v", f.restores, len(done), f.launches, err)
+	}
+}
+
 func TestFailedRestoreStillReopensTheEditor(t *testing.T) {
 	dir := t.TempDir()
 	f := &fake{now: time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC), fail: errors.New("folder unknown")}

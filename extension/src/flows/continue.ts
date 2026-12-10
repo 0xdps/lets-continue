@@ -3,7 +3,7 @@ import type { Chat, ContinueResult, RestoreRequest } from "../contract";
 import { restartFor } from "./restart";
 import { Lc, LcError } from "../lc";
 import type { StateStore } from "../state";
-import { thisAppBundle, thisEditor, thisProduct } from "../editor";
+import { chooseChatFolder, openChatFolder, thisAppBundle, thisEditor, thisProduct } from "../editor";
 import { link, message, missingHelper, setUp } from "./setup";
 
 /**
@@ -44,7 +44,7 @@ export async function continueChat(lc: Lc | undefined, state: StateStore, chat: 
         return;
       }
       if (err instanceof LcError && err.code === "folder_unknown") {
-        await folderUnknown(err.message, mine, into);
+        await openChatFolder(err.message, err.product ?? (mine ? thisProduct() : undefined), err.folder ?? into);
         return;
       }
       void vscode.window.showErrorMessage(`The chat couldn't be opened: ${message(err)}`);
@@ -77,23 +77,12 @@ async function chooseFolder(chat: Chat): Promise<string | undefined> {
     `This computer has no folder for ${chat.project || "this chat's project"} yet. Choose the folder to open the chat in.`,
     "Choose Folder…",
   );
-  if (!pick) return undefined;
-  const uris = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: "Open Chat Here" });
-  return uris?.[0]?.fsPath;
-}
-
-async function folderUnknown(text: string, mine: boolean, into: string | undefined): Promise<void> {
-  // The editor only accepts chats for folders it has opened at least once.
-  const actions = mine && into ? ["Open Folder"] : [];
-  const pick = await vscode.window.showWarningMessage(text, ...actions);
-  if (pick === "Open Folder" && into) {
-    await vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.file(into), { forceNewWindow: true });
-  }
+  return pick ? chooseChatFolder() : undefined;
 }
 
 /**
- * Reports restores that finished while the editor was closed. Only failures are shown: a chat that
- * opened is its own confirmation. Each editor reports only its own restores.
+ * Reports failures and updates that became conflicts while the editor was closing.
+ * Each editor reports only its own restores.
  */
 export async function reportFinished(lc: Lc, requests: RestoreRequest[]): Promise<void> {
   for (const req of requests) {
@@ -101,6 +90,8 @@ export async function reportFinished(lc: Lc, requests: RestoreRequest[]): Promis
     await lc.dismiss(req.id).catch(() => undefined);
     if (req.status === "failed" || req.status === "expired") {
       void vscode.window.showErrorMessage(`“${req.title || "The chat"}” couldn't be opened: ${req.message ?? "unknown error"}`);
+    } else if (req.status === "done" && req.message) {
+      void vscode.window.showInformationMessage(`“${req.title || "The chat"}”: ${req.message}`);
     }
   }
 }
