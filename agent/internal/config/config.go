@@ -10,6 +10,8 @@ import (
 // Config is the per-machine LetsContinue settings file.
 type Config struct {
 	IncludeThoughts bool `json:"includeThoughts"`
+	// CaptureClaudeCode opts in to reading and syncing local Claude Code transcripts.
+	CaptureClaudeCode bool `json:"captureClaudeCode,omitempty"`
 	// IdleAfterMinutes is how long a chat must be quiet before it is shown as idle.
 	IdleAfterMinutes int `json:"idleAfterMinutes"`
 	// Sync tuning. SyncIntervalSeconds is how often the background agent syncs while linked.

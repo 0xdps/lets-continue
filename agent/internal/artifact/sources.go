@@ -6,11 +6,25 @@ import (
 	"runtime"
 )
 
-// Source is one editor's "User" directory.
+// Source is one application's local data directory.
 type Source struct {
-	Editor  string // EditorCursor or EditorVSCode
+	Editor  string
 	Product string // display name, such as "VS Code Insiders"
 	UserDir string
+}
+
+// ClaudeSource resolves the directory used by Claude Code in this environment.
+func ClaudeSource() (Source, error) {
+	dir := os.Getenv("CLAUDE_CONFIG_DIR")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return Source{}, err
+		}
+		dir = filepath.Join(home, ".claude")
+	}
+	dir, err := filepath.Abs(dir)
+	return Source{Editor: EditorClaudeCode, Product: "Claude Code", UserDir: dir}, err
 }
 
 // Sources lists the editor data directories that exist on this machine.

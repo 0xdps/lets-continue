@@ -2,6 +2,10 @@
 
 The `letscontinue` helper that the LetsContinue extension installs and runs. It has its own version, released as `va-X.Y.Z`, separate from the extension's.
 
+## Unreleased
+
+- Preview Claude Code session sync in the terminal. Enable capture on your linked machines, then use `letscontinue continue` to prepare a local Claude Code fork in the destination checkout.
+
 ## 0.2.1
 
 - A chat edited while an incoming update is waiting stays intact. LetsContinue brings in the other copy separately, and updates leave deleted local chats alone.

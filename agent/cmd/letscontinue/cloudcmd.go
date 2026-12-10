@@ -415,6 +415,7 @@ func newEngine(home string, st *store.Store, cfg config.Config, c *config.Cloud,
 		Store: st, Client: cloud.New(c.Server, c.Secret), Key: key, DeviceID: c.DeviceID, ArtifactsDir: config.ArtifactsDir(home),
 		QuietFor:         time.Duration(cfg.ArtifactQuietSeconds) * time.Second,
 		MaxArtifactBytes: int64(cfg.MaxArtifactMB) << 20,
+		SyncClaudeCode:   cfg.CaptureClaudeCode,
 		Log:              log,
 	}
 }

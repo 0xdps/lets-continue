@@ -210,6 +210,9 @@ func runServe() int {
 			lastCapture = time.Now()
 			// Rules and tuning in config.json apply without restarting the agent.
 			if fresh, err := config.Load(home); err == nil {
+				if cfg.CaptureClaudeCode != fresh.CaptureClaudeCode {
+					capturer.Sources = captureSources(fresh)
+				}
 				cfg = fresh
 				capturer.Config = fresh
 			}
@@ -405,7 +408,17 @@ func runIngest() int {
 const captureEvery = 15 * time.Second
 
 func newCapturer(home string, st *store.Store, cfg config.Config, log io.Writer) *capture.Capturer {
-	return &capture.Capturer{Store: st, Config: cfg, Dir: config.ArtifactsDir(home), Sources: artifact.Sources(), Log: log}
+	return &capture.Capturer{Store: st, Config: cfg, Dir: config.ArtifactsDir(home), Sources: captureSources(cfg), Log: log}
+}
+
+func captureSources(cfg config.Config) []artifact.Source {
+	sources := artifact.Sources()
+	if cfg.CaptureClaudeCode {
+		if source, err := artifact.ClaudeSource(); err == nil {
+			sources = append(sources, source)
+		}
+	}
+	return sources
 }
 
 func assignProjects(ctx context.Context, st *store.Store) {
@@ -464,7 +477,7 @@ func runCapture() int {
 	capturer := newCapturer(home, st, cfg, os.Stderr)
 	assignProjects(context.Background(), st)
 	if len(capturer.Sources) == 0 {
-		fmt.Println("no Cursor or VS Code data found on this machine")
+		fmt.Println("no capture sources found on this machine")
 		return 0
 	}
 	// A one-off run has no streaming chats to wait out, so do not defer recently changed ones.

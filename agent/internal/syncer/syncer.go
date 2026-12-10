@@ -52,6 +52,7 @@ type Engine struct {
 	QuietFor time.Duration
 	// MaxArtifactBytes skips chats whose archive is larger. Zero means no limit.
 	MaxArtifactBytes int64
+	SyncClaudeCode   bool
 	Log              io.Writer
 	Now              func() time.Time
 }
@@ -366,6 +367,9 @@ func (e *Engine) PushArtifacts(ctx context.Context, rep *Report) error {
 	for _, row := range pending {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if row.Editor == artifact.EditorClaudeCode && !e.SyncClaudeCode {
+			continue
 		}
 		// A chat just brought in from another machine is that machine's version: the cloud has it.
 		if v, err := e.Store.ChatVersionOf(ctx, row.Editor, row.NativeID); err == nil && !v.PendingApply && e.redundant(v, remotes) {

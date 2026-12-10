@@ -42,6 +42,52 @@ func newEnv(t *testing.T) *env {
 	return e
 }
 
+func TestClaudeCaptureUsesAllTranscriptWorkspacesAndScansToolResults(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.cap.Sources = []artifact.Source{{Editor: artifact.EditorClaudeCode, Product: "Claude Code", UserDir: e.userDir}}
+	first, second := t.TempDir(), t.TempDir()
+	const id = "5bc00400-4027-46b2-b511-2a0db10a00cd"
+	dir := filepath.Join(e.userDir, "projects", "session-project")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Create(filepath.Join(dir, id+".jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc := json.NewEncoder(file)
+	for _, row := range []map[string]any{
+		{"type": "user", "sessionId": id, "cwd": first, "message": map[string]any{"role": "user", "content": "Check this only locally"}},
+		{"type": "user", "sessionId": id, "cwd": second, "message": map[string]any{"role": "user", "content": []map[string]string{{"type": "tool_result", "content": "ghp_abcdefghijklmnopqrstuvwxyz1234567890"}}}},
+	} {
+		if err := enc.Encode(row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	e.now = time.Now().Add(time.Minute)
+	e.cap.Config.ExcludeGlobs = []string{second}
+	if got := e.cap.Once(ctx); got.Captured != 0 || got.Skipped != 1 {
+		t.Fatalf("excluded transcript = %+v", got)
+	}
+	e.cap.Config.ExcludeGlobs = nil
+	// Scratch a fresh snapshot so the capturer rechecks the changed policy.
+	stamp := time.Now().Add(-time.Second)
+	if err := os.Chtimes(file.Name(), stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.cap.Once(ctx); got.Captured != 1 || got.Failed != 0 {
+		t.Fatalf("captured transcript = %+v", got)
+	}
+	rows, err := e.st.Artifacts(ctx, 10)
+	if err != nil || len(rows) != 1 || rows[0].UploadState != model.UploadBlocked || rows[0].Workspace != first {
+		t.Fatalf("expected a blocked Claude Code artifact, got %+v, %v", rows, err)
+	}
+}
+
 // session writes a VS Code chat for a workspace folder and ages it past the settle time.
 func (e *env) session(id, folder, text string) string {
 	e.t.Helper()

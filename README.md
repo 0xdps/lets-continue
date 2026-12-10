@@ -54,6 +54,14 @@ What happens when the same chat changed in two places:
 
 You can also open one specific chat: click the icon, type to search, pick it.
 
+## Claude Code terminal preview
+
+Set `"captureClaudeCode": true` in `~/.lc/config.json` on each computer where you want to capture and sync local Claude Code sessions. The helper reads saved top-level transcripts from your Claude Code profile and applies the existing project rules and secret scan. If you use a custom `CLAUDE_CONFIG_DIR`, run `letscontinue capture` from the shell that sets it.
+
+On your other linked computer, run `letscontinue continue --list`, then `letscontinue continue <chat> --into /path/to/checkout`. Run the Claude Code resume command it prints. Claude Code saves the continuation as a new local fork. Use `letscontinue restore <chat> --into /path/to/checkout` to try the same flow with an archive already on the machine.
+
+This preview covers saved conversations and completed tool history in the Claude Code terminal. Claude Code uses the destination machine's settings and permissions. Staged transcripts are stored locally in `~/.lc/restores` and can be removed with the `letscontinue restore undo` command printed during setup. Codex and the extension chat picker are planned.
+
 ## Your chats stay yours
 
 - **Encrypted on your computer.** Messages, chat titles, project names and folder paths are sealed before upload. The server stores bytes it can't open.

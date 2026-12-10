@@ -60,9 +60,37 @@ func (c *Capturer) Once(ctx context.Context) Result {
 			c.cursor(ctx, src, &res)
 		case artifact.EditorVSCode:
 			c.vscode(ctx, src, &res)
+		case artifact.EditorClaudeCode:
+			c.claude(ctx, src, &res)
 		}
 	}
 	return res
+}
+
+func (c *Capturer) claude(ctx context.Context, src artifact.Source, res *Result) {
+	refs, err := artifact.ClaudeChats(src.UserDir)
+	if err != nil {
+		c.logf("%s: list sessions: %v", src.Product, err)
+		res.Failed++
+		return
+	}
+	for _, ref := range refs {
+		if ctx.Err() != nil {
+			return
+		}
+		key := src.Editor + "/" + ref.ID
+		stamp := ref.Stamp()
+		if c.unchanged(ctx, src.Editor, ref.ID, key, stamp, res) {
+			continue
+		}
+		if c.now().Sub(ref.ModTime) < settle {
+			res.Skipped++
+			continue
+		}
+		c.capture(ctx, src.Editor, ref.ID, key, stamp, res, func(open artifact.Open) error {
+			return artifact.ReadClaude(ctx, ref, open)
+		})
+	}
 }
 
 var sharedProjects = &project.Resolver{}
@@ -193,15 +221,15 @@ func (c *Capturer) capture(ctx context.Context, editor, nativeID, key, stamp str
 		sink = &policySink{w: w, seen: map[string]bool{}}
 		return sink, nil
 	})
+	if w != nil {
+		defer w.Abort()
+	}
 	switch {
 	case errors.Is(err, artifact.ErrEmpty), errors.Is(err, artifact.ErrNotFound), errors.Is(err, artifact.ErrSkip):
 		c.quiet[key] = stamp
 		res.Skipped++
 		return
 	case err != nil:
-		if w != nil {
-			w.Abort()
-		}
 		c.logf("%s: %v", key, err)
 		res.Failed++
 		return

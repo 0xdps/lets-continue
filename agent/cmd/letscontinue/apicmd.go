@@ -552,6 +552,9 @@ func apiChats(ctx context.Context, args []string) (any, error) {
 	}
 	list := make([]apiChat, 0, len(all))
 	for _, ch := range all {
+		if ch.Editor == artifact.EditorClaudeCode {
+			continue // Claude Code is offered by the terminal flow during the preview.
+		}
 		a := apiChat{ID: ch.NativeID, Editor: ch.Editor, Title: ch.Title, Project: ch.Project, UpdatedAt: ts(ch.Updated), Size: ch.Size}
 		switch {
 		case ch.Local != nil && ch.Remote != nil:
@@ -612,6 +615,9 @@ func apiContinue(ctx context.Context, args []string) (any, error) {
 	}
 	if picked == nil {
 		return nil, apiErr("not_found", "that chat is not known on this machine. Refresh the list and try again")
+	}
+	if picked.Editor == artifact.EditorClaudeCode {
+		return nil, apiErr("unsupported_editor", "continue a Claude Code session from the terminal with letscontinue continue")
 	}
 	row, err := restoreRow(ctx, l, *picked, false, io.Discard)
 	if err != nil {

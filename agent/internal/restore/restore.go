@@ -38,6 +38,7 @@ type Options struct {
 	Checksum     string          // the artifact to restore
 	Target       artifact.Source // the editor to restore into and its "User" directory
 	Folder       string          // local folder the chat should appear under
+	SourceFolder string          // original workspace for rebasing structured paths in a Claude Code transcript
 	// ReplaceID, when set, is an existing chat in the target editor whose content is replaced by
 	// this artifact, keeping its id: how a newer copy from another machine updates a chat in place.
 	// Without it the chat is added as a new chat and nothing is overwritten.
@@ -54,6 +55,7 @@ type Result struct {
 	Workspace    string
 	ManifestPath string
 	SourceTitle  string
+	ResumePath   string // path to a staged Claude Code transcript
 }
 
 // checkRunning is a variable so tests can fake the process check.
@@ -131,12 +133,22 @@ func restoreChat(ctx context.Context, o Options) (*Result, error) {
 	if !artifact.ValidNativeID(meta.NativeID) {
 		return nil, fmt.Errorf("%w: chat id %q", ErrUnexpectedContent, meta.NativeID)
 	}
-	if err := requireClosed(o.Target); err != nil {
-		return nil, err
-	}
-	wsID, err := WorkspaceDir(o.Target.UserDir, o.Folder)
-	if err != nil {
-		return nil, err
+	var wsID string
+	if meta.Editor == artifact.EditorClaudeCode {
+		if o.ReplaceID != "" {
+			return nil, errors.New("Claude Code sessions are resumed as a new fork")
+		}
+		if err := CheckClaudeFolder(o.Folder); err != nil {
+			return nil, err
+		}
+	} else {
+		if err := requireClosed(o.Target); err != nil {
+			return nil, err
+		}
+		wsID, err = WorkspaceDir(o.Target.UserDir, o.Folder)
+		if err != nil {
+			return nil, err
+		}
 	}
 	newID := o.ReplaceID
 	if newID == "" {
@@ -163,6 +175,9 @@ func restoreChat(ctx context.Context, o Options) (*Result, error) {
 		Workspace:      o.Folder,
 		Replaced:       o.ReplaceID != "",
 	}
+	if meta.Editor == artifact.EditorClaudeCode {
+		m.File = claudeTranscriptPath(o.RestoresDir, m.ID)
+	}
 	path, err := saveManifest(o.RestoresDir, m)
 	if err != nil {
 		return nil, err
@@ -173,6 +188,8 @@ func restoreChat(ctx context.Context, o Options) (*Result, error) {
 		title, err = restoreVSCode(ctx, r, o, m, wsID, now)
 	case artifact.EditorCursor:
 		title, err = restoreCursor(ctx, r, o, m, wsID, now)
+	case artifact.EditorClaudeCode:
+		err = stageClaude(ctx, r, o.SourceFolder, o.Folder, m.File)
 	default:
 		err = fmt.Errorf("unknown editor %q", meta.Editor)
 	}
@@ -180,7 +197,11 @@ func restoreChat(ctx context.Context, o Options) (*Result, error) {
 		os.Remove(path) // nothing was added, or it was rolled back
 		return nil, err
 	}
-	return &Result{RestoreID: m.ID, NewNativeID: newID, Editor: meta.Editor, Workspace: o.Folder, ManifestPath: path, SourceTitle: title}, nil
+	res := &Result{RestoreID: m.ID, NewNativeID: newID, Editor: meta.Editor, Workspace: o.Folder, ManifestPath: path, SourceTitle: title}
+	if meta.Editor == artifact.EditorClaudeCode {
+		res.ResumePath = m.File
+	}
+	return res, nil
 }
 
 // Undo removes what a restore added. It leaves any other chat, and the shared content-addressed
@@ -192,6 +213,15 @@ func Undo(ctx context.Context, restoresDir, id string) error {
 	}
 	if m.Replaced {
 		return ErrUndoReplaced
+	}
+	if m.Editor == artifact.EditorClaudeCode {
+		if filepath.Base(id) != id || m.ID != id {
+			return errors.New("invalid Claude Code restore id")
+		}
+		if err := os.Remove(claudeTranscriptPath(restoresDir, id)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return os.Remove(filepath.Join(restoresDir, id+".json"))
 	}
 	running, err := checkRunning(m.UserDir)
 	if err != nil {

@@ -20,6 +20,7 @@ const restoreUsage = `usage: letscontinue restore <chat> [--into <folder>] [--ap
 
 <chat> is a native id or unique prefix from "letscontinue artifacts".
 The editor must be quit first. The chat is added as a new chat; nothing is overwritten.
+Claude Code prepares a transcript to resume from the terminal.
 `
 
 func runRestore(args []string) int {
@@ -67,11 +68,11 @@ func runRestore(args []string) int {
 		return 1
 	}
 
-	return doRestore(ctx, home, row, target, folder, how, *dry)
+	return doRestore(ctx, st, home, row, target, folder, how, *dry, nil)
 }
 
 // doRestore restores a chat whose payload is in the artifacts directory.
-func doRestore(ctx context.Context, home string, row store.ArtifactRow, target artifact.Source, folder, how string, dry bool) int {
+func doRestore(ctx context.Context, st *store.Store, home string, row store.ArtifactRow, target artifact.Source, folder, how string, dry bool, incoming *store.ChatVersion) int {
 	title := row.Title
 	if title == "" {
 		title = "(untitled)"
@@ -89,10 +90,27 @@ func doRestore(ctx context.Context, home string, row store.ArtifactRow, target a
 		Checksum:     row.Checksum,
 		Target:       target,
 		Folder:       folder,
+		SourceFolder: row.Workspace,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, explain(err, folder, target.Product))
 		return 1
+	}
+	if res.ResumePath != "" {
+		if incoming != nil {
+			// Claude Code first writes the fork when it receives new input. That capture is a new
+			// version, so it must not be mistaken for applying the downloaded artifact unchanged.
+			v := *incoming
+			v.PendingApply = false
+			if err := st.SetChatVersion(ctx, row.Editor, res.NewNativeID, v); err != nil {
+				return fail(errors.Join(err, restore.Undo(ctx, config.RestoresDir(home), res.RestoreID)))
+			}
+		}
+		fmt.Println("\nContinue the session in Claude Code:")
+		fmt.Printf("cd -- %s && CLAUDE_CONFIG_DIR=%s claude --resume %s --fork-session --session-id %s\n",
+			shellArg(folder), shellArg(target.UserDir), shellArg(res.ResumePath), shellArg(res.NewNativeID))
+		fmt.Printf("To remove the staged transcript: letscontinue restore undo %s\n", res.RestoreID)
+		return 0
 	}
 	fmt.Printf("\nrestored as a new chat %s\n", shortID(res.NewNativeID))
 	fmt.Println("Open the editor, open that folder, and find the chat in its chat history.")
@@ -101,7 +119,16 @@ func doRestore(ctx context.Context, home string, row store.ArtifactRow, target a
 	return 0
 }
 
+func shellArg(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
+
 func dryRun(target artifact.Source, folder string) int {
+	if target.Editor == artifact.EditorClaudeCode {
+		if err := restore.CheckClaudeFolder(folder); err != nil {
+			return fail(err)
+		}
+		fmt.Println("dry run: ready to prepare a separate Claude Code session")
+		return 0
+	}
 	problems := 0
 	if running, err := restore.Running(target.UserDir); err != nil {
 		fmt.Printf("check:   could not tell whether %s is running: %v\n", target.Product, err)
@@ -163,6 +190,16 @@ func pickArtifact(ctx context.Context, st *store.Store, ref string) (store.Artif
 }
 
 func pickTarget(editor, app, userDir string) (artifact.Source, error) {
+	if editor == artifact.EditorClaudeCode {
+		if app != "" && !strings.EqualFold(app, "Claude Code") {
+			return artifact.Source{}, errors.New("this transcript resumes in Claude Code")
+		}
+		target, err := artifact.ClaudeSource()
+		if userDir != "" {
+			target.UserDir, err = filepath.Abs(userDir)
+		}
+		return target, err
+	}
 	if userDir != "" {
 		return artifact.Source{Editor: editor, Product: "the editor (custom profile)", UserDir: userDir}, nil
 	}

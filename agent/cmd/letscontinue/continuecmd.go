@@ -198,7 +198,12 @@ func continueChat(ctx context.Context, l *linkedEnv, c choice, into, app, userDi
 	if err != nil {
 		return fail(err)
 	}
-	return doRestore(ctx, l.home, row, target, folder, how, dry)
+	var incoming *store.ChatVersion
+	if row.Editor == artifact.EditorClaudeCode && c.Remote != nil && c.Remote.Checksum == row.Checksum {
+		v := c.Remote.ChatVersion()
+		incoming = &v
+	}
+	return doRestore(ctx, l.st, l.home, row, target, folder, how, dry, incoming)
 }
 
 // restoreRow makes sure the chat's payload is on this machine and returns the row to restore from.

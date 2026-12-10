@@ -23,13 +23,15 @@ import (
 )
 
 const (
-	EditorCursor = "cursor"
-	EditorVSCode = "vscode"
+	EditorCursor     = "cursor"
+	EditorVSCode     = "vscode"
+	EditorClaudeCode = "claude-code"
 
 	KindKV             = "kv"             // Cursor cursorDiskKV row
 	KindComposerHeader = "composerHeader" // Cursor composerHeaders row, JSON of its columns
 	KindFile           = "file"           // VS Code session file
 	KindIndex          = "index"          // VS Code chat.ChatSessionStore.index entry
+	KindClaudeRecord   = "claude-record"  // one Claude Code transcript record
 
 	fileFormat = "lc-artifact/1"
 )
@@ -119,6 +121,8 @@ func IsSupported(formatVersion string) bool {
 		return cursorSupported[n]
 	case "vscode-session":
 		return vscodeSupported[n]
+	case "claude-code-transcript":
+		return n == 1
 	}
 	return false
 }
