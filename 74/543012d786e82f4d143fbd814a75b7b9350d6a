@@ -1,0 +1,72 @@
+agent/internal/model/model.go
+  s_196e16a77890dc::t_e543c1558f3ffe 60-69
+agent/internal/syncer/syncer.go
+  s_196e16a77890dc::t_e543c1558f3ffe 17,110,120-142,256-264,271,275,277,484-488,497,502,507,511,518,553-557,559-564,571,575-581,585,590,593-598,601,603,606-607,609,612-614
+agent/internal/capture/capture.go
+  s_196e16a77890dc::t_e543c1558f3ffe 15,178-181,184-185,234,237
+agent/internal/config/config.go
+  s_196e16a77890dc::t_e543c1558f3ffe 28-32,35-36
+  s_196e16a77890dc::t_3d6337d8c25a23 37
+agent/CHANGELOG.md
+  s_196e16a77890dc::t_e543c1558f3ffe 5-10
+agent/internal/install/install.go
+  s_196e16a77890dc::t_e543c1558f3ffe 24-43,103,106
+agent/internal/policy/policy.go
+  s_196e16a77890dc::t_e543c1558f3ffe 1-154
+agent/internal/restore/cursor.go
+  s_196e16a77890dc::t_e543c1558f3ffe 86-90,95-99,221-224,234-240
+  s_196e16a77890dc::t_a03641c50d0047 241
+agent/internal/artifact/vscode.go
+  s_196e16a77890dc::t_e543c1558f3ffe 93
+agent/internal/capture/capture_test.go
+  s_196e16a77890dc::t_e543c1558f3ffe 212-262
+agent/internal/install/install_test.go
+  s_196e16a77890dc::t_e543c1558f3ffe 5,102-133
+agent/internal/restore/restore.go
+  s_196e16a77890dc::t_e543c1558f3ffe 26-28,74-75
+  s_196e16a77890dc::t_79b4d69782c794 76
+agent/internal/artifact/artifact.go
+  s_196e16a77890dc::t_e543c1558f3ffe 57-61,84-105,316-328
+  s_196e16a77890dc::t_661e1fbf34dea0 329
+agent/internal/cloud/cloud.go
+  s_196e16a77890dc::t_e543c1558f3ffe 45-70,82-86,105,109-111,225,238,254,266,278,282
+agent/internal/policy/policy_test.go
+  s_196e16a77890dc::t_e543c1558f3ffe 1-114
+agent/internal/ingest/ingest_test.go
+  s_196e16a77890dc::t_e543c1558f3ffe 213-255
+agent/internal/ingest/ingest.go
+  s_196e16a77890dc::t_e543c1558f3ffe 15,76-83,91
+agent/internal/artifact/cursor.go
+  s_196e16a77890dc::t_e543c1558f3ffe 5,27-58,160,254,343-459
+agent/cmd/letscontinue/cloudcmd.go
+  s_196e16a77890dc::t_e543c1558f3ffe 109-111
+agent/internal/restore/restore_test.go
+  s_196e16a77890dc::t_e543c1558f3ffe 648-758
+agent/internal/cloud/cloud_test.go
+  s_196e16a77890dc::t_e543c1558f3ffe 1-51
+agent/internal/artifact/workspace_test.go
+  s_196e16a77890dc::t_e543c1558f3ffe 1-68
+agent/internal/normalize/normalize.go
+  s_196e16a77890dc::t_e543c1558f3ffe 44,290-307
+  s_196e16a77890dc::t_dd36ef32c1d23f 308-309
+agent/internal/normalize/normalize_test.go
+  s_196e16a77890dc::t_e543c1558f3ffe 128-143
+agent/internal/syncer/hostile_test.go
+  s_196e16a77890dc::t_e543c1558f3ffe 1-140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "74543012d786e82f4d143fbd814a75b7b9350d6a",
+  "prompts": {},
+  "sessions": {
+    "s_196e16a77890dc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25dd1-4e14-7b02-8cff-f81bcdeaafd5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
