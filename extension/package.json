@@ -336,12 +336,12 @@
     "icon-font": "node scripts/icon-font.mjs"
   },
   "devDependencies": {
-    "@types/node": "^24.10.1",
-    "@types/vscode": "^1.95.0",
+    "@types/node": "^26.6.12",
+    "@types/vscode": "^1.150.0",
     "@vscode/vsce": "^4.1.1",
-    "ovsx": "^1.4.0",
+    "ovsx": "^1.5.0",
     "svg2ttf": "^6.1.0",
     "svgicons2svgfont": "^16.0.0",
-    "typescript": "^5.9.3"
+    "typescript": "^7.0.2"
   }
 }
